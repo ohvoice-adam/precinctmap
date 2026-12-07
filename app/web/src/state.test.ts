@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { applyChange, fromParams, metricsFor, resolve, toParams } from "./state";
+import { applyChange, comparable, fromParams, metricsFor, resolve, toParams } from "./state";
 import { CATALOG } from "./testdata";
 
 const GENERAL = CATALOG.elections[0]!;
@@ -11,7 +11,7 @@ describe("resolve", () => {
     const sel = resolve(CATALOG, {});
     expect(sel).toEqual({
       year: 2025, election: GENERAL.election_id, contest: "e:np:levy",
-      metric: "yes_share", choice: null, geography: "precinct", scale: "fixed",
+      metric: "yes_share", choice: null, geography: "precinct", scale: "fixed", compare: null,
     });
   });
 
@@ -47,7 +47,7 @@ describe("metricsFor", () => {
   });
 
   it("drops margin and leader for an unopposed race", () => {
-    expect(metricsFor(GENERAL.contests[2]!)).not.toContain("margin");
+    expect(metricsFor(GENERAL.contests.find((c) => c.contest_id === "e:np:solo")!)).not.toContain("margin");
   });
 
   it("offers party ballot measures only when the file has party ballots", () => {
@@ -114,5 +114,34 @@ describe("applyChange", () => {
   it("changing the geography keeps the contest and metric", () => {
     const next = resolve(CATALOG, applyChange(sel, { geography: "precinct" }))!;
     expect([next.contest, next.metric, next.geography]).toEqual(["e:np:council", "leader", "precinct"]);
+  });
+});
+
+describe("difference between two issues", () => {
+  const I8 = GENERAL.contests.find((c) => c.contest_id === "e:np:i8")!;
+
+  it("is offered only where another issue shares the jurisdiction", () => {
+    expect(metricsFor(I8, GENERAL)).toEqual(["yes_share", "margin", "total", "delta"]);
+    expect(metricsFor(I8)).not.toContain("delta"); // no election given: nothing to compare with
+    expect(metricsFor(GENERAL.contests[0]!, GENERAL)).not.toContain("delta"); // no jurisdiction
+    expect(comparable(GENERAL, I8).map((c) => c.contest_id)).toEqual(["e:np:i9"]);
+    expect(comparable(GENERAL, GENERAL.contests[1]!)).toEqual([]); // a candidate race
+  });
+
+  it("defaults the other issue, repairs a bad one, and round-trips through the URL", () => {
+    const base = { e: GENERAL.election_id, c: "e:np:i8", m: "delta" };
+    expect(resolve(CATALOG, base)?.compare).toBe("e:np:i9");
+    expect(resolve(CATALOG, { ...base, cmp: "e:np:i8" })?.compare).toBe("e:np:i9"); // itself is not an option
+    expect(resolve(CATALOG, { ...base, cmp: "nope" })?.compare).toBe("e:np:i9");
+    const sel = resolve(CATALOG, base)!;
+    expect(toParams(sel).get("cmp")).toBe("e:np:i9");
+    expect(resolve(CATALOG, fromParams(`?${toParams(sel).toString()}`))).toEqual(sel);
+  });
+
+  it("drops the comparison for other metrics and keeps it through a control change", () => {
+    expect(resolve(CATALOG, { e: GENERAL.election_id, c: "e:np:i8", m: "total", cmp: "e:np:i9" })?.compare).toBeNull();
+    const sel = resolve(CATALOG, { e: GENERAL.election_id, c: "e:np:i8", m: "delta" })!;
+    expect(applyChange(sel, { geography: "council_district" }).cmp).toBe("e:np:i9");
+    expect(applyChange(sel, { contest: "e:np:i9" }).cmp).toBeUndefined(); // re-resolved for the new contest
   });
 });

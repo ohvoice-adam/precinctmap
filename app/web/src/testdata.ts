@@ -5,6 +5,13 @@ import type { Catalog, Results } from "./types";
 const choice = (id: string, name: string, kind: string, party: string | null = null) =>
   ({ choice_id: id, name, party, kind }) as Results["choices"][number] & { kind: never };
 
+/** A Columbus-wide issue (Yes/No/over/under), for the difference metric. */
+const issue = (id: string, name: string): Catalog["elections"][number]["contests"][number] => ({
+  contest_id: id, name, party: null, type: "issue", vote_for: 1, jurisdiction: "City of Columbus",
+  precincts: 549, other_counties: [],
+  choices: [choice(`${id}:yes`, "Yes", "yes"), choice(`${id}:no`, "No", "no"), choice(`${id}:over`, "OVER VOTES", "over")],
+});
+
 export const CATALOG: Catalog = {
   property: null,
   years: [2025, 2024],
@@ -29,6 +36,8 @@ export const CATALOG: Catalog = {
           choices: [choice("a", "Ann Lee", "candidate"), choice("b", "Bob Roe", "candidate"),
             choice("w", "Write-in", "write_in"), choice("o", "OVER VOTES", "over")],
         },
+        issue("e:np:i8", "#8 Proposed Charter Amendment (By Petition) City of Columbus"),
+        issue("e:np:i9", "#9 Proposed Charter Amendment (By Council) City of Columbus"),
         {
           contest_id: "e:np:solo", name: "Unopposed", party: null, type: "candidate", vote_for: 1,
           jurisdiction: null, precincts: 10, other_counties: [],
@@ -80,5 +89,18 @@ export function councilResults(): Results {
       P4: { v: null, reg: 100, bal: 40 },
       P5: { v: null, reg: 90, bal: 0 },
     },
+  };
+}
+
+/** Results for `issueResults("e:np:i8", ...)`: per area [yes, no, over]. */
+export function issueResults(contest: string, name: string, votes: Record<string, number[] | null>): Results {
+  return {
+    ...councilResults(), contest_id: contest, contest: name, type: "issue",
+    choices: [
+      { choice_id: `${contest}:yes`, name: "Yes", party: null, kind: "yes", counts: true },
+      { choice_id: `${contest}:no`, name: "No", party: null, kind: "no", counts: true },
+      { choice_id: `${contest}:over`, name: "OVER VOTES", party: null, kind: "over", counts: false },
+    ],
+    features: Object.fromEntries(Object.entries(votes).map(([id, v]) => [id, { v, reg: 100, bal: 90, method: "exact" as const }])),
   };
 }

@@ -10,6 +10,8 @@ export type Metric =
   | "margin"
   | "leader"
   | "total"
+  // Issue only: yes share of this issue minus yes share of another issue (`Selection.compare`):
+  | "delta"
   // Turnout entry (contest `<election>:turnout`; its choices are party ballots):
   | "turnout"
   | "ballots"
@@ -29,9 +31,10 @@ export interface Selection {
   choice: string | null; // the candidate ("share") or party ballot (party_* metrics)
   geography: Geography;
   scale: ScaleMode; // only "relative" where `canFit(metric)`
+  compare: string | null; // the other issue's contest_id (delta metric only)
 }
 
-export type RawSelection = Partial<Record<"d" | "y" | "e" | "c" | "m" | "ch" | "g" | "pm" | "sc", string>>;
+export type RawSelection = Partial<Record<"d" | "y" | "e" | "c" | "m" | "ch" | "g" | "pm" | "sc" | "cmp", string>>;
 
 export const METRIC_LABELS: Record<Metric, string> = {
   share: "Candidate's share",
@@ -39,6 +42,7 @@ export const METRIC_LABELS: Record<Metric, string> = {
   margin: "Margin between the top two",
   leader: "Leader by area",
   total: "Total votes",
+  delta: "Difference from another issue (yes share)",
   turnout: "Turnout (% of registered voters)",
   ballots: "Ballots cast",
   party_turnout: "Party ballots, % of registered voters",
@@ -65,14 +69,32 @@ export function contenders(contest: CatalogContest): Choice[] {
   return contest.choices.filter((c) => !["over", "under", "no_petition"].includes(c.kind));
 }
 
-export function metricsFor(contest: CatalogContest): Metric[] {
+/** "#8 Proposed Charter Amendment ... City of Columbus" -> "Issue 8"; other names are kept. */
+export function issueLabel(name: string): string {
+  const m = /^#(\S+)/.exec(name);
+  return m ? `Issue ${m[1]}` : name;
+}
+
+/** Issues that can be set against `contest`: the other issues of the same jurisdiction on the
+ * same ballot (e.g. two Columbus charter amendments), in ballot order. A contest with no
+ * jurisdiction has no comparable issues, since nothing says the two share an electorate. */
+export function comparable(election: CatalogElection, contest: CatalogContest): CatalogContest[] {
+  if (contest.type !== "issue" || !contest.jurisdiction) return [];
+  return election.contests.filter(
+    (c) => c.type === "issue" && c.contest_id !== contest.contest_id && c.jurisdiction === contest.jurisdiction,
+  );
+}
+
+/** `election` lets an issue offer the delta metric when it has something to compare with. */
+export function metricsFor(contest: CatalogContest, election?: CatalogElection): Metric[] {
   if (contest.type === "turnout") {
     const parties = contenders(contest).length > 0;
     return ["turnout", "ballots", ...(parties ? (["party_turnout", "party_share", "party_ballots"] as Metric[]) : [])];
   }
   const many = contenders(contest).length >= 2;
+  const delta: Metric[] = election && comparable(election, contest).length > 0 ? ["delta"] : [];
   return contest.type === "issue"
-    ? ["yes_share", "margin", "total"]
+    ? ["yes_share", "margin", "total", ...delta]
     : [...(["share"] as Metric[]), ...(many ? (["margin", "leader"] as Metric[]) : []), "total"];
 }
 
@@ -97,7 +119,7 @@ export function resolve(catalog: Catalog, raw: RawSelection): Selection | null {
   const contest =
     election.contests.find((c) => c.contest_id === raw.c) ?? defaultContest(election);
   if (!contest) return null;
-  const metrics = metricsFor(contest);
+  const metrics = metricsFor(contest, election);
   const metric = metrics.find((m) => m === raw.m) ?? metrics[0] ?? "total";
   const pool = contenders(contest);
   const choice =
@@ -105,7 +127,9 @@ export function resolve(catalog: Catalog, raw: RawSelection): Selection | null {
   const geos = election.geographies.map((g) => g.geography);
   const geography = geos.find((g) => g === raw.g) ?? geos[0] ?? "precinct";
   const scale: ScaleMode = raw.sc === "rel" && canFit(metric) ? "relative" : "fixed";
-  return { year: election.year, election: election.election_id, contest: contest.contest_id, metric, choice, geography, scale };
+  const others = metric === "delta" ? comparable(election, contest) : [];
+  const compare = others.find((c) => c.contest_id === raw.cmp)?.contest_id ?? others[0]?.contest_id ?? null;
+  return { year: election.year, election: election.election_id, contest: contest.contest_id, metric, choice, geography, scale, compare };
 }
 
 export function toParams(sel: Selection): URLSearchParams {
@@ -118,13 +142,14 @@ export function toParams(sel: Selection): URLSearchParams {
   });
   if (sel.choice) p.set("ch", sel.choice);
   if (sel.scale === "relative") p.set("sc", "rel");
+  if (sel.compare) p.set("cmp", sel.compare);
   return p;
 }
 
 export function fromParams(search: string): RawSelection {
   const p = new URLSearchParams(search);
   const raw: RawSelection = {};
-  for (const key of ["d", "y", "e", "c", "m", "ch", "g", "pm", "sc"] as const) {
+  for (const key of ["d", "y", "e", "c", "m", "ch", "g", "pm", "sc", "cmp"] as const) {
     const v = p.get(key);
     if (v !== null) raw[key] = v;
   }
@@ -144,7 +169,7 @@ export function findContest(catalog: Catalog, sel: Selection): CatalogContest {
 }
 
 /** A control change: one field the user just picked. */
-export type Change = Partial<Pick<Selection, "election" | "contest" | "metric" | "choice" | "geography" | "scale">> & {
+export type Change = Partial<Pick<Selection, "election" | "contest" | "metric" | "choice" | "geography" | "scale" | "compare">> & {
   year?: number;
 };
 
@@ -162,5 +187,6 @@ export function applyChange(sel: Selection, change: Change): RawSelection {
     m: change.metric ?? sel.metric,
     g: change.geography ?? sel.geography,
     ...(change.choice ?? sel.choice ? { ch: change.choice ?? sel.choice ?? "" } : {}),
+    ...(change.compare ?? sel.compare ? { cmp: change.compare ?? sel.compare ?? "" } : {}),
   };
 }

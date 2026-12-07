@@ -27,8 +27,10 @@ dist/
 app/web/coverage/
 *.tsbuildinfo
 
-# Local agent notes
+# Local agent notes and config. Spacefast refuses to publish anything under .claude/ (it
+# treats agent config as sensitive), and the Space publishes the repository root.
 CLAUDE.local.md
+.claude/
 
 # OS / editor
 .DS_Store

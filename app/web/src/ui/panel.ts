@@ -2,7 +2,7 @@
 
 import type { Detail, TurnoutDetail } from "../types";
 import { compact, el } from "./dom";
-import { METHOD_TEXT, percent, votes } from "./format";
+import { METHOD_TEXT, deltaText, percent, votes } from "./format";
 import { renderTurnoutDetail } from "./turnout-panel";
 
 
@@ -63,5 +63,38 @@ export function renderDetail(target: HTMLElement, d: Detail | TurnoutDetail, onC
 
 export function renderDetailError(target: HTMLElement, message: string): void {
   target.replaceChildren(el("p", { class: "error" }, message));
+  target.hidden = false;
+}
+
+const yesShare = (d: Detail): number | null => {
+  const yes = d.choices.filter((c) => c.kind === "yes");
+  return d.on_ballot && yes.length > 0 ? yes.reduce((s, c) => s + (c.share ?? 0), 0) : null;
+};
+
+/** Click detail for the difference map: both issues' votes side by side in one panel, so the
+ * difference traces to each issue's votes, contributing precincts and source file. */
+export function renderDeltaDetail(target: HTMLElement, details: [Detail, Detail], names: [string, string], onClose: () => void): void {
+  const close = el("button", { type: "button", class: "close", "aria-label": "Close details" }, "×");
+  close.addEventListener("click", onClose);
+  const [a, b] = details;
+  const [ya, yb] = [yesShare(a), yesShare(b)];
+  const sections = details.flatMap((d, i) => [
+    el("h3", {}, names[i] ?? ""),
+    d.on_ballot ? choicesTable(d) : el("p", {}, "This contest was not on the ballot here."),
+    d.on_ballot ? el("p", { class: "small" }, `${votes(d.valid_votes)} valid votes.`) : null,
+  ]);
+  target.replaceChildren(
+    ...compact(
+      close,
+      el("h2", {}, a.name),
+      ya !== null && yb !== null ? el("p", {}, deltaText(ya - yb, names)) : el("p", {}, "No difference: one issue was not on the ballot here."),
+      ...sections,
+      a.method ? el("p", { class: "small" }, METHOD_TEXT[a.method] ?? a.method) : null,
+      contributions(a),
+      a.retroactive ? el("p", { class: "small" }, "Boundaries are from July 2025, applied to this earlier election.") : null,
+      ...details.map((d, i) =>
+        el("p", { class: "source" }, `${names[i] ?? ""} source: ${d.source_file}`, el("br"), el("span", { class: "sha" }, `sha256 ${d.source_sha256.slice(0, 16)}…`))),
+    ),
+  );
   target.hidden = false;
 }

@@ -1,7 +1,7 @@
 // Selection controls. Each lists only options that have data (the catalog only holds those).
 
 import type { Change, Metric, ScaleMode, Selection } from "../state";
-import { METRIC_LABELS, canFit, contenders, findContest, findElection, metricsFor, usesChoice } from "../state";
+import { METRIC_LABELS, canFit, comparable, contenders, findContest, findElection, metricsFor, usesChoice } from "../state";
 import type { Catalog, CatalogContest, Geography } from "../types";
 import { el, option } from "./dom";
 import { ChipGroup, Picker, step } from "./steps";
@@ -38,6 +38,9 @@ export class Controls {
   private readonly choice = new Picker("ctl-choice", (v) => { this.emit({ choice: v }); });
   private readonly choiceLabel = el("label", { class: "sub-label", for: "ctl-choice" }, "Candidate");
   private readonly choiceField = el("div", { class: "subfield" }, this.choiceLabel, this.choice.root);
+  private readonly compare = new Picker("ctl-compare", (v) => { this.emit({ compare: v }); });
+  private readonly compareField = el("div", { class: "subfield" },
+    el("label", { class: "sub-label", for: "ctl-compare" }, "Compare with"), this.compare.root);
   private readonly scale = new ChipGroup("ctl-scale", (v) => { this.emit({ scale: v as ScaleMode }); }, true);
   private readonly scaleField = el("div", { class: "subfield" },
     el("span", { class: "sub-label", id: "ctl-scale-label" }, "Color scale"), this.scale.root);
@@ -53,7 +56,7 @@ export class Controls {
       step(1, "Year", "ctl-year", this.year.root),
       step(2, "Election", "ctl-election", this.election.root),
       step(3, "Contest", "ctl-contest", this.contest.root, this.search),
-      step(4, "What to map", "ctl-metric", this.metric.root, this.choiceField, this.scaleField),
+      step(4, "What to map", "ctl-metric", this.metric.root, this.choiceField, this.compareField, this.scaleField),
       step(5, "Map by", "ctl-geography", this.geography.root),
     );
   }
@@ -71,7 +74,7 @@ export class Controls {
     );
     this.election.sync();
     this.fillContests(catalog, sel);
-    this.metric.render(metricsFor(contest).map((m) => ({ value: m, label: METRIC_LABELS[m] })), sel.metric);
+    this.metric.render(metricsFor(contest, election).map((m) => ({ value: m, label: METRIC_LABELS[m] })), sel.metric);
     const turnout = contest.type === "turnout";
     this.choiceField.hidden = !usesChoice(sel.metric);
     this.choiceLabel.textContent = turnout ? "Party ballot" : "Candidate";
@@ -80,6 +83,11 @@ export class Controls {
         option(c.choice_id, c.party && !turnout ? `${c.name} (${c.party})` : c.name, c.choice_id === sel.choice)),
     );
     this.choice.sync();
+    this.compareField.hidden = sel.metric !== "delta";
+    this.compare.select.replaceChildren(
+      ...comparable(election, contest).map((c) => option(c.contest_id, c.name, c.contest_id === sel.compare)),
+    );
+    this.compare.sync();
     // Fixed bins run 0-100% for every candidate; fitted bins follow this one's own spread, so a
     // minor candidate's geography shows. Offered wherever a single candidate or party is mapped.
     this.scaleField.hidden = !canFit(sel.metric);
