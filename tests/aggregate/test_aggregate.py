@@ -100,3 +100,78 @@ def test_reconciliation_catches_lost_votes(aggregated):
     con.execute("DELETE FROM geo_results WHERE geography = 'municipality' AND feature_id = 'obetz'")
     with pytest.raises(ReconciliationError, match="municipality"):
         reconcile_election(con, E)
+
+
+def _served(con):
+    return con.execute(
+        "SELECT geography, count(*), sum(votes) FROM geo_results WHERE election_id = ?"
+        " GROUP BY 1 ORDER BY 1",
+        [E],
+    ).fetchall()
+
+
+def _municipal_crosswalk(con):
+    return con.execute(
+        "SELECT DISTINCT r.boundary_set_id, x.precinct_set_id FROM geo_results r"
+        " JOIN precinct_crosswalk x ON x.target_set_id = r.boundary_set_id"
+        " WHERE r.election_id = ? AND r.geography = 'municipality'",
+        [E],
+    ).fetchone()[::-1]
+
+
+def test_empty_crosswalk_fails_instead_of_counting_as_unassigned(aggregated):
+    con, _ = aggregated
+    pset, tset = _municipal_crosswalk(con)
+    con.execute(
+        "DELETE FROM precinct_crosswalk WHERE precinct_set_id = ? AND target_set_id = ?",
+        [pset, tset],
+    )
+    with pytest.raises(ReconciliationError, match=r"municipality .*not logged [1-9]"):
+        reconcile_election(con, E)
+
+
+def test_failed_reconciliation_leaves_served_results_untouched(aggregated):
+    con, _ = aggregated
+    before = _served(con)
+    pset, tset = _municipal_crosswalk(con)
+    con.execute(
+        "DELETE FROM precinct_crosswalk WHERE precinct_set_id = ? AND target_set_id = ?"
+        " AND precinct_name = 'COLUMBUS 01-A'",
+        [pset, tset],
+    )
+    with pytest.raises(ReconciliationError, match="nothing was changed"):
+        aggregate(con, [E])
+    assert _served(con) == before
+    failing = con.execute(
+        "SELECT count(*) FROM geo_reconciliation WHERE election_id = ? AND NOT ok", [E]
+    ).fetchone()[0]
+    assert failing == 0  # the reconciliation that is kept describes what is still served
+
+
+def test_logged_results_only_precinct_may_stay_unassigned(aggregated):
+    con, _ = aggregated
+    pset = con.execute(
+        "SELECT DISTINCT boundary_set_id FROM geo_results WHERE geography = 'precinct'"
+    ).fetchone()[0]
+    row = con.execute(
+        "SELECT contest_id, choice_id, file_id FROM precinct_results WHERE election_id = ? LIMIT 1",
+        [E],
+    ).fetchone()
+    con.execute(
+        "INSERT INTO precinct_results (election_id, precinct_name, contest_id, choice_id, votes,"
+        " file_id) VALUES (?, 'RETIRED-Z', ?, ?, 7, ?)",
+        [E, *row],
+    )
+    with pytest.raises(ReconciliationError, match="precinct"):
+        aggregate(con, [E])  # unassigned and not logged
+    con.execute(
+        "INSERT INTO unmatched_precincts VALUES (?, ?, ?, 'RETIRED-Z', 'results_only')",
+        [row[2], E, pset],
+    )
+    aggregate(con, [E])
+    rec = con.execute(
+        "SELECT unassigned, unlogged, ok FROM geo_reconciliation"
+        " WHERE geography = 'precinct' AND choice_id = ?",
+        [row[1]],
+    ).fetchone()
+    assert rec == (7, 0, True)
