@@ -65,6 +65,19 @@ function marginBins(nameA: string, nameB: string): Bin[] {
   });
 }
 
+/** Yes share of issue A minus issue B, in points: the margin palette (A orange, B purple, gray
+ * within 5 points), labeled by which issue's yes share is higher. */
+export function deltaScale(nameA: string, nameB: string): Scale {
+  const out = bins(MARGIN_EDGES, DIVERGING, marginLabel).map((b, i) => {
+    if (i === 3) return { ...b, label: "Within 5 points" };
+    const lead = i > 3 ? nameA : nameB;
+    const lo = Math.round(Math.min(Math.abs(b.from), Math.abs(b.to)) * 100);
+    const hi = Math.round(Math.max(Math.abs(b.from), Math.abs(b.to)) * 100);
+    return { ...b, label: hi >= 100 ? `${lead} higher by ${lo}+` : `${lead} higher by ${lo}–${hi}` };
+  });
+  return { kind: "diverging", title: `Yes share: ${nameA} minus ${nameB} (points)`, bins: out };
+}
+
 function leaderBins(ctx: MetricContext, results: Results): Bin[] {
   const top = ctx.rank.slice(0, LEADER_COLORS.length);
   const out = top.map((i, k) => ({

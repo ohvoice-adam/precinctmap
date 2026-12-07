@@ -96,3 +96,33 @@ export function measureTable(areas: AreaCollection, stats: MeasureStats): TableS
   const what = baseLabel(stats);
   return { caption: `${stats.label} · ${stats.geography_label}`, valueLabel: stats.label, countLabel: what.charAt(0).toUpperCase() + what.slice(1), source: stats.source_file, rows };
 }
+
+/** The difference map as a table: A minus B yes share in points, with the smaller vote count. */
+export function deltaTable(
+  areas: AreaCollection, values: Map<string, AreaValue>, results: [Results, Results], names: [string, string],
+): TableSpec {
+  const rows = areas.features.map((f): TableRow => {
+    const id = f.properties.feature_id;
+    const a = values.get(id) ?? { status: "no_data" as const, value: null, valid: 0, leader: null };
+    const counted = a.status === "value" || a.status === "low";
+    const methods = results.map((r) => r.features[id]?.method);
+    return {
+      id,
+      name: f.properties.name,
+      value: a.value,
+      display: a.value === null ? DASH : Math.abs(a.value) < 0.0005 ? "Same" : `${names[a.value > 0 ? 0 : 1]} +${(Math.abs(a.value) * 100).toFixed(1)}`,
+      count: counted ? a.valid : null,
+      countDisplay: counted ? votes(a.valid) : DASH,
+      note: resultNote(a, methods.find((m) => m === "allocated" || m === "mixed"), false),
+    };
+  });
+  const [ra, rb] = results;
+  const sources = [...new Set([ra.source_file, rb.source_file])].join(", ");
+  return {
+    caption: `${names[0]} minus ${names[1]}, yes share · ${ra.geography_label}`,
+    valueLabel: `Yes share difference (points): ${names[0]} minus ${names[1]}`,
+    countLabel: "Valid votes (smaller of the two)",
+    source: sources,
+    rows,
+  };
+}

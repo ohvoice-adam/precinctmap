@@ -121,3 +121,46 @@ export function areaValue(ctx: MetricContext, f: FeatureResult | undefined): Are
 export function fitValues(values: Map<string, AreaValue>): number[] {
   return [...values.values()].flatMap((v) => (v.status === "value" && v.value !== null ? [v.value] : []));
 }
+
+/** One area's yes share in each of the two compared issues, and their difference. */
+export interface DeltaPart {
+  a: AreaValue;
+  b: AreaValue;
+}
+
+/** Yes share of issue A minus yes share of issue B, as a fraction (0.12 = 12 points). Only where
+ * both issues have a number: otherwise the area shows why one is missing. Hatched when either
+ * has fewer than LOW_VOTE_THRESHOLD votes; `valid` is the smaller of the two counts. */
+export function deltaValue({ a, b }: DeltaPart): AreaValue {
+  if (a.value === null || b.value === null) {
+    const why = a.value === null ? a : b;
+    const status: Status = why.status === "not_on_ballot" || why.status === "no_ballots" ? why.status : "no_data";
+    return { status, value: null, valid: 0, leader: null };
+  }
+  const low = a.status === "low" || b.status === "low";
+  return { status: low ? "low" : "value", value: a.value - b.value, valid: Math.min(a.valid, b.valid), leader: null };
+}
+
+/** Per-area yes shares of two issues on the same geography and their differences. Both payloads
+ * come from /api/results, so each side is exact or allocated exactly as in its own map. */
+export function deltaValues(
+  ids: string[], a: Results, b: Results, sel: Selection,
+): { values: Map<string, AreaValue>; parts: Map<string, DeltaPart> } {
+  const ctxA = metricContext(a, { ...sel, contest: a.contest_id, metric: "yes_share" });
+  const ctxB = metricContext(b, { ...sel, contest: b.contest_id, metric: "yes_share" });
+  const values = new Map<string, AreaValue>();
+  const parts = new Map<string, DeltaPart>();
+  for (const id of ids) {
+    const part = { a: areaValue(ctxA, a.features[id]), b: areaValue(ctxB, b.features[id]) };
+    parts.set(id, part);
+    values.set(id, deltaValue(part));
+  }
+  return { values, parts };
+}
+
+/** The difference map's extra state: the second issue's results and both issues' names. */
+export interface DeltaView {
+  other: Results;
+  names: [string, string];
+  parts: Map<string, DeltaPart>;
+}

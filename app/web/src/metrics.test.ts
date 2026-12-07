@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { LOW_VOTE_THRESHOLD, areaValue, fitValues, metricContext } from "./metrics";
-import { binOf, LEADER_COLORS, OTHER_COLOR, SEQUENTIAL, scaleFor } from "./scales";
+import { LOW_VOTE_THRESHOLD, areaValue, deltaValue, deltaValues, fitValues, metricContext } from "./metrics";
+import { binOf, deltaScale, LEADER_COLORS, OTHER_COLOR, SEQUENTIAL, scaleFor } from "./scales";
 import type { Metric, Selection } from "./state";
-import { councilResults } from "./testdata";
-import { STATUS_TEXT, tooltipLines } from "./ui/format";
+import { councilResults, issueResults } from "./testdata";
+import { STATUS_TEXT, deltaText, deltaTooltipLines, tooltipLines } from "./ui/format";
 
 function ctxFor(metric: Metric, choice: string | null = null) {
-  const sel: Selection = { year: 2025, election: "e", contest: "e:np:council", metric, choice, geography: "precinct", scale: "fixed" };
+  const sel: Selection = { year: 2025, election: "e", contest: "e:np:council", metric, choice, geography: "precinct", scale: "fixed", compare: null };
   return metricContext(councilResults(), sel);
 }
 
@@ -138,7 +138,7 @@ describe("turnout measures", () => {
     features: { A: { v: [60, 30], reg: 300, bal: 100 }, B: { v: [2, 1], reg: 20, bal: 4 }, C: { v: [0, 0], reg: 50, bal: 0 } },
   };
   const ctx = (metric: Metric, choice: string | null = null) =>
-    metricContext(results, { year: 2024, election: "e", contest: "e:turnout", metric, choice, geography: "precinct", scale: "fixed" });
+    metricContext(results, { year: 2024, election: "e", contest: "e:turnout", metric, choice, geography: "precinct", scale: "fixed", compare: null });
 
   it("divides by registered voters or by ballots cast, and counts ballots", () => {
     expect(areaValue(ctx("turnout"), results.features.A).value).toBeCloseTo(100 / 300);
@@ -159,5 +159,61 @@ describe("turnout measures", () => {
     const a = areaValue(ctx("party_turnout", "t:Dem"), results.features.A);
     expect(tooltipLines("P1", "party_turnout", a, results, ["?", "?"], "exact", "Democratic ballots"))
       .toEqual(["P1", "Democratic ballots: 20.0% of registered voters", "100 ballots cast"]);
+  });
+});
+
+describe("difference between two issues", () => {
+  const sel: Selection = { year: 2025, election: "e", contest: "e:np:i8", metric: "delta", choice: null, geography: "precinct", scale: "fixed", compare: "e:np:i9" };
+  const a = issueResults("e:np:i8", "#8 Petition amendment", { P1: [60, 40, 5], P2: [30, 70, 0], P3: [3, 2, 0], P4: null, P5: [50, 50, 0] });
+  const b = issueResults("e:np:i9", "#9 Council amendment", { P1: [45, 55, 2], P2: [30, 70, 1], P3: [2, 8, 0], P4: [10, 10, 0] });
+  const { values, parts } = deltaValues(["P1", "P2", "P3", "P4", "P5", "P6"], a, b, sel);
+
+  it("subtracts the second issue's yes share from the first's, over valid votes", () => {
+    expect(values.get("P1")).toMatchObject({ status: "value", valid: 100 });
+    expect(values.get("P1")?.value).toBeCloseTo(0.15); // 60% yes vs 45% yes; over-votes ignored
+    expect(values.get("P2")?.value).toBeCloseTo(0);
+    expect(parts.get("P1")?.b.value).toBeCloseTo(0.45);
+  });
+
+  it("hatches an area when either issue is under the vote threshold, using the smaller count", () => {
+    const low = values.get("P3")!;
+    expect(low.status).toBe("low");
+    expect(low.valid).toBe(5);
+    expect(low.value).toBeCloseTo(0.6 - 0.2);
+  });
+
+  it("has no difference where an issue is off the ballot or absent, and says why", () => {
+    expect(values.get("P4")).toMatchObject({ status: "not_on_ballot", value: null });
+    expect(values.get("P5")).toMatchObject({ status: "no_data", value: null }); // B has no row
+    expect(values.get("P6")).toMatchObject({ status: "no_data", value: null });
+  });
+
+  it("colors by which issue is higher, gray within 5 points", () => {
+    const scale = deltaScale("Issue 8", "Issue 9");
+    expect(scale.kind).toBe("diverging");
+    expect(scale.title).toBe("Yes share: Issue 8 minus Issue 9 (points)");
+    expect(scale.bins[binOf(scale, 0.15, null)]?.label).toBe("Issue 8 higher by 15–30");
+    expect(scale.bins[binOf(scale, -0.2, null)]?.label).toBe("Issue 9 higher by 15–30");
+    expect(scale.bins[binOf(scale, 0.01, null)]?.label).toBe("Within 5 points");
+    expect(scale.bins[binOf(scale, 0.9, null)]?.label).toBe("Issue 8 higher by 30+");
+  });
+
+  it("words the difference and the tooltip", () => {
+    const names: [string, string] = ["Issue 8", "Issue 9"];
+    expect(deltaText(0.152, names)).toBe("Issue 8 yes share higher by 15.2 points");
+    expect(deltaText(-0.03, names)).toBe("Issue 9 yes share higher by 3.0 points");
+    expect(deltaText(0.0001, names)).toBe("Same yes share");
+    const lines = deltaTooltipLines("P1", parts.get("P1")!, values.get("P1")!, names, ["exact", "allocated"]);
+    expect(lines).toEqual([
+      "P1", "Issue 8 yes share higher by 15.0 points",
+      "Issue 8: 60.0% yes of 100 votes", "Issue 9: 45.0% yes of 100 votes",
+      "Includes estimates from split precincts",
+    ]);
+    expect(deltaTooltipLines("P4", parts.get("P4")!, values.get("P4")!, names, [])).toEqual(["P4", STATUS_TEXT.not_on_ballot]);
+  });
+
+  it("deltaValue passes a plain subtraction through", () => {
+    const v = (value: number | null, valid = 100) => ({ status: "value" as const, value, valid, leader: null });
+    expect(deltaValue({ a: v(0.5), b: v(0.25, 80) })).toMatchObject({ status: "value", valid: 80 });
   });
 });

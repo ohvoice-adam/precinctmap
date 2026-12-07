@@ -1,31 +1,31 @@
 // Glue: selection -> data -> map paint, legend, notes; hover tooltip; click detail; URL state.
 
-import { exportUrl, fetchCatalog, fetchDetail, fetchGeo, fetchMeasureDetail, fetchResults } from "./api";
+import { fetchCatalog, fetchDetail, fetchGeo, fetchMeasureDetail, fetchResults } from "./api";
 import type { AreaState } from "./map/view";
 import { AreaMap } from "./map/view";
 import { loadMeasure } from "./measures/layer";
 import type { Dataset, MeasureCatalog, MeasureSelection, MeasureStats } from "./measures/model";
 import { measureTooltip, resolveMeasure } from "./measures/model";
 import { MeasureControls, renderMeasureDetail, renderMeasureSidebar } from "./measures/ui";
-import type { AreaValue, MetricContext } from "./metrics";
-import { areaValue, fitValues, metricContext } from "./metrics";
-import { binOf, scaleFor } from "./scales";
+import type { AreaValue, DeltaView, MetricContext } from "./metrics";
+import { areaValue, deltaValues, fitValues, metricContext } from "./metrics";
+import { binOf, deltaScale, scaleFor } from "./scales";
 import type { RawSelection, Selection } from "./state";
-import { applyChange, findContest, findElection, fromParams, resolve, toParams } from "./state";
-import type { AreaCollection, Catalog, Results } from "./types";
+import { applyChange, findContest, findElection, fromParams, issueLabel, resolve, toParams } from "./state";
+import type { AreaCollection, Catalog, Detail, Results } from "./types";
 import type { Change } from "./state";
 import { Controls } from "./ui/controls";
-import { compact, el } from "./ui/dom";
-import { STATUS_TEXT, marginSides, tooltipLines } from "./ui/format";
+import { el } from "./ui/dom";
+import { STATUS_TEXT, deltaTooltipLines, marginSides, tooltipLines } from "./ui/format";
 import { measureOnlyButton } from "./ui/export";
 import { AreaTable } from "./ui/table";
-import { measureTable, resultsTable } from "./ui/table-rows";
+import { deltaTable, measureTable, resultsTable } from "./ui/table-rows";
 import { OpacitySlider } from "./ui/opacity";
 import { ViewToggle } from "./ui/viewmode";
 import { renderLegend } from "./ui/legend";
-import { renderDetail, renderDetailError } from "./ui/panel";
+import { renderDeltaDetail, renderDetail, renderDetailError } from "./ui/panel";
 import { ChipGroup } from "./ui/steps";
-import { renderResultSummary } from "./ui/summary";
+import { renderResultsSidebar } from "./ui/sidebar";
 import { FLOATING_SHEET_QUERY, placeDetail, revealDetail, touchTracker } from "./ui/phone";
 import { Tooltip } from "./ui/tooltip";
 
@@ -44,6 +44,7 @@ interface View {
   results: Results;
   ctx: MetricContext;
   values: Map<string, AreaValue>;
+  delta: DeltaView | null;
 }
 
 export class App {
@@ -177,32 +178,44 @@ export class App {
     const token = ++this.seq;
     const election = findElection(this.catalog, sel);
     const council = sel.geography === "council_district";
-    const [areas, county, context, results] = await Promise.all([
+    const other = sel.metric === "delta" ? sel.compare : null;
+    const [areas, county, context, results, otherResults] = await Promise.all([
       fetchGeo(sel.geography, election.date),
       fetchGeo("county", election.date),
       council ? fetchGeo("precinct", election.date) : Promise.resolve(null),
       fetchResults(sel.election, sel.contest, sel.geography),
+      other ? fetchResults(sel.election, other, sel.geography) : Promise.resolve(null),
     ]);
     if (token !== this.seq) return; // a newer selection superseded this one
     const key = `${areas.boundary_set_id}|${sel.geography}|results`;
     if (key !== this.areasKey && !(await this.showAreas(key, token, areas, context, county))) return;
     const ctx = metricContext(results, sel);
-    const values = new Map<string, AreaValue>();
-    for (const f of areas.features) {
-      const id = f.properties.feature_id;
-      values.set(id, areaValue(ctx, results.features[id]));
+    let values = new Map<string, AreaValue>();
+    let delta: DeltaView | null = null;
+    if (otherResults) {
+      const names: [string, string] = [issueLabel(results.contest), issueLabel(otherResults.contest)];
+      const d = deltaValues(areas.features.map((f) => f.properties.feature_id), results, otherResults, sel);
+      values = d.values;
+      delta = { other: otherResults, names, parts: d.parts };
+    } else {
+      for (const f of areas.features) {
+        const id = f.properties.feature_id;
+        values.set(id, areaValue(ctx, results.features[id]));
+      }
     }
     // The fitted scale is sized from areas with enough votes to be shown (not the hatched ones).
     const fit = sel.scale === "relative" ? fitValues(values) : null;
-    const scale = scaleFor(ctx, results, fit);
+    const scale = delta ? deltaScale(delta.names[0], delta.names[1]) : scaleFor(ctx, results, fit);
     const states = new Map<string, AreaState>();
     for (const [id, v] of values) states.set(id, { status: v.status, bin: binOf(scale, v.value, v.leader) });
-    this.view = { results, ctx, values };
-    this.table.render(resultsTable(areas, values, ctx, results, findContest(this.catalog, sel).name));
+    this.view = { results, ctx, values, delta };
+    this.table.render(delta
+      ? deltaTable(areas, values, [results, delta.other], delta.names)
+      : resultsTable(areas, values, ctx, results, findContest(this.catalog, sel).name));
     this.map.paint(scale.bins.map((b) => b.color), states);
     const legendKind = results.type === "turnout" ? "turnout" : "results";
     renderLegend(this.legend, scale, sel.geography, states, legendKind);
-    this.renderSidebar(sel, results, ctx);
+    renderResultsSidebar({ summary: this.summary, notes: this.notes, exports: this.exports }, sel, results, ctx, delta, this.measureOnly());
   }
 
   /** Swap the map's areas. setAreas replaces them before it resolves, so the key is cleared first:
@@ -236,22 +249,6 @@ export class App {
     renderMeasureSidebar(this.summary, this.notes, this.exports, d.stats, cat, this.measureOnly());
   }
 
-  private renderSidebar(sel: Selection, results: Results, ctx: MetricContext): void {
-    renderResultSummary(this.summary, results, ctx);
-    this.notes.replaceChildren(...(results.notes.length ? [el("h2", {}, "Notes"), el("ul", {}, ...results.notes.map((n) => el("li", {}, n)))] : []));
-    const link = (kind: "csv" | "geojson", label: string): HTMLAnchorElement | null => {
-      const href = exportUrl(kind, sel.election, sel.contest, sel.geography);
-      return href ? el("a", { href, download: true }, label) : null;
-    };
-    const geojson = link("geojson", "GeoJSON"); // turnout exports CSV only
-    this.exports.replaceChildren(
-      el("h2", {}, "Export this view"),
-      el("p", { class: "links" }, this.measureOnly()),
-      el("p", { class: "links" }, ...compact(link("csv", "CSV (every choice)"), geojson ? " · " : null, geojson)),
-      el("p", { class: "source" }, `Source: ${results.source_file}`),
-    );
-  }
-
   private measureOnly(): HTMLButtonElement {
     return measureOnlyButton(() => this.table.current);
   }
@@ -275,8 +272,14 @@ export class App {
     }
     this.map.setHover(hit.featureId);
     if (!this.view) return;
-    const { results, ctx, values } = this.view;
+    const { results, ctx, values, delta } = this.view;
     const v = values.get(hit.featureId) ?? { status: "no_data" as const, value: null, valid: 0, leader: null };
+    const part = delta?.parts.get(hit.featureId);
+    if (delta && part) {
+      const methods = [results.features[hit.featureId]?.method, delta.other.features[hit.featureId]?.method];
+      this.tooltip.show(deltaTooltipLines(hit.name, part, v, delta.names, methods), x, y);
+      return;
+    }
     const method = results.features[hit.featureId]?.method ?? null;
     const choice = ctx.choiceIndex === null ? "" : (results.choices[ctx.choiceIndex]?.name ?? "");
     this.tooltip.show(tooltipLines(hit.name, ctx.metric, v, results, marginSides(results, ctx.topTwo), method, choice), x, y);
@@ -298,6 +301,14 @@ export class App {
     }
     if (!this.sel) return;
     try {
+      const delta = this.view?.delta;
+      if (delta) {
+        const { election, contest, geography } = this.sel;
+        const both = await Promise.all([contest, delta.other.contest_id].map((c) => fetchDetail(election, c, geography, featureId)));
+        renderDeltaDetail(this.panel, both as [Detail, Detail], delta.names, () => { this.closeDetail(); });
+        revealDetail(this.panel);
+        return;
+      }
       const d = await fetchDetail(this.sel.election, this.sel.contest, this.sel.geography, featureId);
       renderDetail(this.panel, d, () => { this.closeDetail(); });
     } catch (err) {

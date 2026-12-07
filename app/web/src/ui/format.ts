@@ -1,7 +1,7 @@
 // Plain-language text for tooltips and the legend. Sentence case; numbers rounded for
 // reading (allocated votes are fractional estimates).
 
-import type { AreaValue } from "../metrics";
+import type { AreaValue, DeltaPart } from "../metrics";
 import { LOW_VOTE_THRESHOLD } from "../metrics";
 import type { Metric } from "../state";
 import { TURNOUT_METRICS } from "../state";
@@ -87,4 +87,32 @@ export function tooltipLines(
 export function marginSides(results: Results, topTwo: [number, number] | null): [string, string] {
   if (!topTwo) return ["?", "?"];
   return [results.choices[topTwo[0]]?.name ?? "?", results.choices[topTwo[1]]?.name ?? "?"];
+}
+
+/** "Issue 8 yes share higher by 12.2 points", or "Same yes share" when it rounds to zero. */
+export function deltaText(value: number, names: [string, string]): string {
+  const pts = (Math.abs(value) * 100).toFixed(1);
+  return pts === "0.0" ? "Same yes share" : `${value > 0 ? names[0] : names[1]} yes share higher by ${pts} points`;
+}
+
+/** Tooltip for the difference map: both yes shares, their difference, then the vote counts. */
+export function deltaTooltipLines(
+  name: string,
+  part: DeltaPart,
+  d: AreaValue,
+  names: [string, string],
+  methods: (string | null | undefined)[],
+): string[] {
+  const lines = [name];
+  if (d.status === "not_on_ballot" || d.status === "no_ballots" || d.status === "no_data") {
+    lines.push(STATUS_TEXT[d.status]);
+    return lines;
+  }
+  const yes = (v: AreaValue): string => (v.value === null ? "—" : percent(v.value));
+  if (d.value !== null) lines.push(deltaText(d.value, names));
+  lines.push(`${names[0]}: ${yes(part.a)} yes of ${votes(part.a.valid)} votes`);
+  lines.push(`${names[1]}: ${yes(part.b)} yes of ${votes(part.b.valid)} votes`);
+  if (d.status === "low") lines.push(`Fewer than ${LOW_VOTE_THRESHOLD} votes on one issue: read with care`);
+  if (methods.some((m) => m === "allocated" || m === "mixed")) lines.push("Includes estimates from split precincts");
+  return lines;
 }

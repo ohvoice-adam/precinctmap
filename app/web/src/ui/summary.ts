@@ -71,3 +71,25 @@ export function renderResultSummary(target: HTMLElement, results: Results, ctx: 
     ),
   );
 }
+
+/** Countywide yes share of each compared issue, and the difference between them. */
+export function renderDeltaSummary(
+  target: HTMLElement, a: Results, b: Results, names: [string, string],
+): void {
+  const yes = (r: Results): { share: number; yes: number; no: number } => {
+    const totals = contestTotals(r);
+    const at = (kind: string): number => r.choices.reduce((s, c, i) => s + (c.kind === kind ? (totals[i] ?? 0) : 0), 0);
+    const [y, n] = [at("yes"), at("no")];
+    return { share: y + n > 0 ? y / (y + n) : 0, yes: y, no: n };
+  };
+  const [ya, yb] = [yes(a), yes(b)];
+  const gap = ya.share - yb.share;
+  const pts = (Math.abs(gap) * 100).toFixed(1);
+  target.replaceChildren(
+    el("p", { class: "scope" }, scope(a)),
+    el("p", { class: "headline" }, el("b", {}, pts === "0.0" ? "No difference" : `${pts} points`),
+      pts === "0.0" ? " in yes share" : ` higher yes share for ${gap > 0 ? names[0] : names[1]}`),
+    el("p", { class: "small" }, `${names[0]}: ${percent(ya.share)} yes (${votes(ya.yes)} yes, ${votes(ya.no)} no)`),
+    el("p", { class: "small" }, `${names[1]}: ${percent(yb.share)} yes (${votes(yb.yes)} yes, ${votes(yb.no)} no)`),
+  );
+}
