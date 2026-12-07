@@ -12,7 +12,7 @@ import { areaValue, fitValues, metricContext } from "./metrics";
 import { binOf, scaleFor } from "./scales";
 import type { RawSelection, Selection } from "./state";
 import { applyChange, findContest, findElection, fromParams, resolve, toParams } from "./state";
-import type { Catalog, Results } from "./types";
+import type { AreaCollection, Catalog, Results } from "./types";
 import type { Change } from "./state";
 import { Controls } from "./ui/controls";
 import { compact, el } from "./ui/dom";
@@ -185,12 +185,7 @@ export class App {
     ]);
     if (token !== this.seq) return; // a newer selection superseded this one
     const key = `${areas.boundary_set_id}|${sel.geography}|results`;
-    if (key !== this.areasKey) {
-      await this.map.setAreas(areas, context, county);
-      if (token !== this.seq) return;
-      this.areasKey = key;
-      this.closeDetail();
-    }
+    if (key !== this.areasKey && !(await this.showAreas(key, token, areas, context, county))) return;
     const ctx = metricContext(results, sel);
     const values = new Map<string, AreaValue>();
     for (const f of areas.features) {
@@ -210,17 +205,30 @@ export class App {
     this.renderSidebar(sel, results, ctx);
   }
 
+  /** Swap the map's areas. setAreas replaces them before it resolves, so the key is cleared first:
+   * a draw superseded mid-swap must not leave a key naming areas the map no longer shows.
+   * Returns false when a newer selection took over. */
+  private async showAreas(
+    key: string,
+    token: number,
+    areas: AreaCollection,
+    context: AreaCollection | null,
+    county: AreaCollection,
+  ): Promise<boolean> {
+    this.areasKey = "";
+    await this.map.setAreas(areas, context, county);
+    if (token !== this.seq) return false;
+    this.areasKey = key;
+    this.closeDetail();
+    return true;
+  }
+
   private async drawMeasure(cat: MeasureCatalog, msel: MeasureSelection): Promise<void> {
     const token = ++this.seq;
     const d = await loadMeasure(cat.dataset, msel, cat.as_of);
     if (token !== this.seq) return;
     const key = `${d.areas.boundary_set_id}|${msel.geography}|${cat.dataset}`;
-    if (key !== this.areasKey) {
-      await this.map.setAreas(d.areas, d.context, d.county);
-      if (token !== this.seq) return;
-      this.areasKey = key;
-      this.closeDetail();
-    }
+    if (key !== this.areasKey && !(await this.showAreas(key, token, d.areas, d.context, d.county))) return;
     this.mstats = d.stats;
     this.table.render(measureTable(d.areas, d.stats));
     this.map.paint(d.scale.bins.map((b) => b.color), d.states);
