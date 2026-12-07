@@ -2,7 +2,8 @@
 
 Votes flow through the crosswalk of (the precinct set valid on the election date, the target
 set valid on that date): votes x split_share, summed per feature. The precinct geography uses
-an identity crosswalk. Everything for the election is replaced in one transaction.
+an identity crosswalk. Everything for the election is replaced in one transaction, together
+with the reconciliation check (`aggregate.run.rebuild_election`).
 """
 
 import logging
@@ -98,25 +99,23 @@ def targets_for(con: duckdb.DuckDBPyConnection, election_id: str) -> list[Target
 
 
 def materialize_election(con: duckdb.DuckDBPyConnection, election_id: str) -> list[Target]:
-    """Replace this election's materialized rows for every geography with a boundary set."""
+    """Replace this election's materialized rows for every geography with a boundary set.
+
+    Runs no transaction of its own: the caller (`aggregate.run.rebuild_election`) wraps it with
+    the reconciliation check, so rows that fail to reconcile are never committed.
+    """
     targets = targets_for(con, election_id)
-    con.execute("BEGIN")
-    try:
-        for table in ("geo_results", "geo_turnout", "geo_contributions"):
-            con.execute(f"DELETE FROM {table} WHERE election_id = ?", [election_id])
-        for t in targets:
-            xw = _XW_IDENTITY if t.geography == "precinct" else _XW_CROSSWALK
-            params = {
-                "e": election_id,
-                "geo": t.geography,
-                "pset": t.precinct_set_id,
-                "tset": t.target_set_id,
-            }
-            for sql in (_RESULTS, _TURNOUT, _CONTRIBUTIONS):
-                text = sql.format(xw=xw)
-                con.execute(text, {k: v for k, v in params.items() if f"${k}" in text})
-        con.execute("COMMIT")
-    except Exception:
-        con.execute("ROLLBACK")
-        raise
+    for table in ("geo_results", "geo_turnout", "geo_contributions"):
+        con.execute(f"DELETE FROM {table} WHERE election_id = ?", [election_id])
+    for t in targets:
+        xw = _XW_IDENTITY if t.geography == "precinct" else _XW_CROSSWALK
+        params = {
+            "e": election_id,
+            "geo": t.geography,
+            "pset": t.precinct_set_id,
+            "tset": t.target_set_id,
+        }
+        for sql in (_RESULTS, _TURNOUT, _CONTRIBUTIONS):
+            text = sql.format(xw=xw)
+            con.execute(text, {k: v for k, v in params.items() if f"${k}" in text})
     return targets
