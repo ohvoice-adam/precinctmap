@@ -7,10 +7,13 @@ import { Map as MlMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 import type { GeoJSONSource, MapGeoJSONFeature, MapMouseEvent } from "maplibre-gl";
 
+import type { LoadedOverlay, OverlayHit } from "../overlays";
 import type { AreaCollection } from "../types";
 import { BASEMAP_STYLE_URL, initialView } from "./config";
+import { OverlayLayers } from "./overlays";
 import {
-  FILL_OPACITY, HATCH_OPACITY, fillOpacity, LINE_COLOR, LINE_WIDTH, STATUS_COLORS, dotsImage, fillColor, hatchImage, outsideMask,
+  FILL_OPACITY, HATCH_OPACITY, HIGHLIGHT_LINE_OPACITY, HIGHLIGHT_LINE_WIDTH, HOVER_OUTLINE, OUTLINE, STATUS_COLORS,
+  dotsImage, fillColor, fillOpacity, hatchImage, outsideMask,
 } from "./style";
 
 export interface AreaState {
@@ -19,8 +22,8 @@ export interface AreaState {
 }
 
 export type Hit =
-  | { kind: "area"; featureId: string; name: string }
-  | { kind: "not_in_columbus"; name: string }
+  | { kind: "area"; featureId: string; name: string; overlays: OverlayHit[] }
+  | { kind: "not_in_columbus"; name: string; overlays: OverlayHit[] }
   | { kind: "outside_county" }
   | null;
 
@@ -33,6 +36,7 @@ export class AreaMap {
   private ids: string[] = [];
   private hovered: string | null = null;
   private selected: string | null = null;
+  private overlays: OverlayLayers | null = null;
   readonly ready: Promise<void>;
 
   constructor(container: HTMLElement) {
@@ -84,11 +88,20 @@ export class AreaMap {
     add({ id: "areas-hatch", type: "fill", source: "areas",
       paint: { "fill-pattern": "hatch", "fill-opacity": HATCH_OPACITY } });
     add({ id: "areas-line", type: "line", source: "areas",
-      paint: { "line-color": LINE_COLOR, "line-width": LINE_WIDTH } });
+      paint: { "line-color": OUTLINE, "line-width": 0.6 } });
+    // Hover and selection outline: above the overlay lines (added under it), below the county mask.
+    add({ id: "areas-highlight-line", type: "line", source: "areas",
+      paint: { "line-color": HOVER_OUTLINE, "line-width": HIGHLIGHT_LINE_WIDTH, "line-opacity": HIGHLIGHT_LINE_OPACITY } });
     add({ id: "mask-fill", type: "fill", source: "mask",
       paint: { "fill-color": STATUS_COLORS.outside_county, "fill-opacity": 1 } });
     add({ id: "mask-line", type: "line", source: "mask",
       paint: { "line-color": "#52514e", "line-width": 1.2 } });
+    this.overlays = new OverlayLayers(m, "areas-highlight-line");
+  }
+
+  /** Show these overlay boundaries (and only these) above the areas; labels on or off. */
+  async setOverlays(collections: readonly LoadedOverlay[], showLabels: boolean): Promise<void> {
+    await this.overlays?.sync(collections, showLabels);
   }
 
   /** Swap boundaries. `context` is the gray not-in-Columbus layer (council view only). */
@@ -135,12 +148,13 @@ export class AreaMap {
       this.map.queryRenderedFeatures(e.point, { layers: [layer] })[0];
     const area = pick("areas-fill");
     if (pick("mask-fill")) return { kind: "outside_county" };
+    const overlays = this.overlays?.hitsAt(e) ?? [];
     if (area) {
       const p = area.properties as { feature_id: string; name: string };
-      return { kind: "area", featureId: p.feature_id, name: p.name };
+      return { kind: "area", featureId: p.feature_id, name: p.name, overlays };
     }
     const ctx = pick("context-fill");
-    if (ctx) return { kind: "not_in_columbus", name: (ctx.properties as { name: string }).name };
+    if (ctx) return { kind: "not_in_columbus", name: (ctx.properties as { name: string }).name, overlays };
     return null;
   }
 

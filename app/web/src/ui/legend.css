@@ -99,3 +99,20 @@
   margin: 0;
   font-size: 0.93rem;
 }
+
+/* Overlay boundaries: the line styles drawn over the map, set apart under the states. */
+.legend-subhead {
+  margin: 6px 0 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--hairline);
+  font-size: 0.86rem;
+  color: var(--ink-2);
+}
+
+.legend-overlays {
+  margin-top: 2px !important;
+}
+
+.legend .legend-overlays li.plain .swatch {
+  width: 26px; /* wide enough to read the dash pattern */
+}

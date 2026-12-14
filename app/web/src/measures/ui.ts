@@ -1,6 +1,9 @@
 // Area-statistics UI: controls (measure, geography), detail panel, sidebar notes and export.
 
+import type { OverlayState } from "../overlays";
+import { NO_OVERLAYS } from "../overlays";
 import { compact, el, option } from "../ui/dom";
+import { OverlayControl } from "../ui/overlays";
 import { ChipGroup, Picker, step } from "../ui/steps";
 import type { MeasureCatalog, MeasureDetail, MeasureSelection, MeasureStats } from "./model";
 import { canFitKind, formatMoe, formatValue } from "./model";
@@ -17,12 +20,18 @@ export class MeasureControls {
   private readonly scaleField = el("div", { class: "subfield" },
     el("span", { class: "sub-label", id: "ctl-pscale-label" }, "Color scale"), this.scale.root);
 
-  constructor(private readonly emit: (change: Partial<MeasureSelection>) => void) {
-    this.root.append(step(1, "Measure", "ctl-pmetric", this.metric.root, this.scaleField), step(2, "Map by", "ctl-pgeo", this.geography.root));
+  private readonly overlay: OverlayControl;
+
+  constructor(private readonly emit: (change: Partial<MeasureSelection>) => void, onOverlays: (state: OverlayState) => void = () => undefined) {
+    this.overlay = new OverlayControl("ctl-poverlay", onOverlays);
+    this.root.append(
+      step(1, "Measure", "ctl-pmetric", this.metric.root, this.scaleField),
+      step(2, "Map by", "ctl-pgeo", this.geography.root, this.overlay.root),
+    );
   }
 
   /** Measures are listed under their group headings, in catalog order. */
-  render(cat: MeasureCatalog, sel: MeasureSelection): void {
+  render(cat: MeasureCatalog, sel: MeasureSelection, overlays: OverlayState = NO_OVERLAYS): void {
     const groups = [...new Set(cat.metrics.map((m) => m.group))];
     this.metric.select.replaceChildren(
       ...groups.map((group) =>
@@ -36,6 +45,7 @@ export class MeasureControls {
     this.scaleField.hidden = kind === undefined || !canFitKind(kind);
     this.scale.render([{ value: "fixed", label: "Fixed bins" }, { value: "relative", label: "Fit to this measure" }], sel.scale);
     this.geography.render(cat.geographies.map((g) => ({ value: g.geography, label: g.label })), sel.geography);
+    this.overlay.render(cat.geographies, sel.geography, overlays);
   }
 }
 
@@ -47,7 +57,7 @@ function sourceLine(stats: MeasureStats, cat: MeasureCatalog): string {
 
 export function renderMeasureSidebar(
   summary: HTMLElement, notes: HTMLElement, exports: HTMLElement, stats: MeasureStats, cat: MeasureCatalog,
-  measureOnly: HTMLElement,
+  measureOnly: HTMLElement, overlayNotes: readonly string[] = [],
 ): void {
   // The measure's name is already the step 1 picker; the summary says what it counts.
   summary.replaceChildren(
@@ -55,7 +65,7 @@ export function renderMeasureSidebar(
     el("p", { class: "small" }, stats.description),
     el("p", { class: "small" }, sourceLine(stats, cat)),
   );
-  notes.replaceChildren(el("h2", {}, "Notes"), el("ul", {}, ...stats.notes.concat(cat.notes.filter((n) => !stats.notes.includes(n))).map((n) => el("li", {}, n))));
+  notes.replaceChildren(el("h2", {}, "Notes"), el("ul", {}, ...[...new Set([...stats.notes, ...cat.notes, ...overlayNotes])].map((n) => el("li", {}, n))));
   const href = `/api/${stats.dataset}/export.csv?${new URLSearchParams({ geography: stats.geography }).toString()}`;
   const what = stats.dataset === "census" ? "every census measure, with margins of error" : "every property measure";
   exports.replaceChildren(

@@ -16,13 +16,14 @@ export interface SidebarTargets {
 
 export function renderResultsSidebar(
   t: SidebarTargets, sel: Selection, results: Results, ctx: MetricContext, delta: DeltaView | null, measureOnly: HTMLElement,
+  overlayNotes: readonly string[] = [], // notes about the overlay boundaries drawn over the map
 ): void {
   if (delta) renderDeltaSummary(t.summary, results, delta.other, delta.names);
   else renderResultSummary(t.summary, results, ctx);
   const explain = delta
     ? [`Each area shows the yes share of ${delta.names[0]} minus the yes share of ${delta.names[1]}, in percentage points. Areas where either issue was not on the ballot have no difference.`]
     : [];
-  const notes = [...new Set([...explain, ...results.notes, ...(delta?.other.notes ?? [])])];
+  const notes = [...new Set([...explain, ...results.notes, ...(delta?.other.notes ?? []), ...overlayNotes])];
   t.notes.replaceChildren(...(notes.length ? [el("h2", {}, "Notes"), el("ul", {}, ...notes.map((n) => el("li", {}, n)))] : []));
   const link = (kind: "csv" | "geojson", contest: string, label: string): HTMLAnchorElement | null => {
     const href = exportUrl(kind, sel.election, contest, sel.geography);

@@ -2,8 +2,11 @@
 
 import type { Change, Metric, ScaleMode, Selection } from "../state";
 import { METRIC_LABELS, canFit, comparable, contenders, findContest, findElection, metricsFor, usesChoice } from "../state";
+import type { OverlayState } from "../overlays";
+import { NO_OVERLAYS } from "../overlays";
 import type { Catalog, CatalogContest, Geography } from "../types";
 import { el, option } from "./dom";
+import { OverlayControl } from "./overlays";
 import { ChipGroup, Picker, step } from "./steps";
 
 const PARTY_GROUPS: Record<string, string> = {
@@ -45,9 +48,11 @@ export class Controls {
   private readonly scaleField = el("div", { class: "subfield" },
     el("span", { class: "sub-label", id: "ctl-scale-label" }, "Color scale"), this.scale.root);
   private readonly geography = new ChipGroup("ctl-geography", (v) => { this.emit({ geography: v as Geography }); });
+  private readonly overlay: OverlayControl;
   private last: { catalog: Catalog; sel: Selection } | null = null;
 
-  constructor(private readonly emit: (change: Change) => void) {
+  constructor(private readonly emit: (change: Change) => void, onOverlays: (state: OverlayState) => void = () => undefined) {
+    this.overlay = new OverlayControl("ctl-overlay", onOverlays);
     this.root.addEventListener("submit", (e) => { e.preventDefault(); });
     this.search.addEventListener("input", () => {
       if (this.last) this.fillContests(this.last.catalog, this.last.sel);
@@ -57,11 +62,11 @@ export class Controls {
       step(2, "Election", "ctl-election", this.election.root),
       step(3, "Contest", "ctl-contest", this.contest.root, this.search),
       step(4, "What to map", "ctl-metric", this.metric.root, this.choiceField, this.compareField, this.scaleField),
-      step(5, "Map by", "ctl-geography", this.geography.root),
+      step(5, "Map by", "ctl-geography", this.geography.root, this.overlay.root),
     );
   }
 
-  render(catalog: Catalog, sel: Selection): void {
+  render(catalog: Catalog, sel: Selection, overlays: OverlayState = NO_OVERLAYS): void {
     this.last = { catalog, sel };
     const election = findElection(catalog, sel);
     const contest = findContest(catalog, sel);
@@ -94,6 +99,7 @@ export class Controls {
     const what = turnout ? "party ballot" : "candidate";
     this.scale.render([{ value: "fixed", label: "Fixed bins" }, { value: "relative", label: `Fit to this ${what}` }], sel.scale);
     this.geography.render(election.geographies.map((g) => ({ value: g.geography, label: g.label })), sel.geography);
+    this.overlay.render(election.geographies, sel.geography, overlays);
   }
 
   private fillContests(catalog: Catalog, sel: Selection): void {

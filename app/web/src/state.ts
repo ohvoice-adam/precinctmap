@@ -34,7 +34,7 @@ export interface Selection {
   compare: string | null; // the other issue's contest_id (delta metric only)
 }
 
-export type RawSelection = Partial<Record<"d" | "y" | "e" | "c" | "m" | "ch" | "g" | "pm" | "sc" | "cmp", string>>;
+export type RawSelection = Partial<Record<"d" | "y" | "e" | "c" | "m" | "ch" | "g" | "pm" | "sc" | "cmp" | "ov" | "ovl", string>>;
 
 export const METRIC_LABELS: Record<Metric, string> = {
   share: "Candidate's share",
@@ -149,7 +149,7 @@ export function toParams(sel: Selection): URLSearchParams {
 export function fromParams(search: string): RawSelection {
   const p = new URLSearchParams(search);
   const raw: RawSelection = {};
-  for (const key of ["d", "y", "e", "c", "m", "ch", "g", "pm", "sc", "cmp"] as const) {
+  for (const key of ["d", "y", "e", "c", "m", "ch", "g", "pm", "sc", "cmp", "ov", "ovl"] as const) {
     const v = p.get(key);
     if (v !== null) raw[key] = v;
   }

@@ -243,8 +243,64 @@ input.filter {
   color: var(--ink-2);
 }
 
+/* Overlay boundaries: extra outlines over the map, chosen as checkbox chips. */
+.overlay-field {
+  margin-top: 10px;
+}
+
+.overlay-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.overlay-clear {
+  font-size: 0.86rem;
+}
+
+.overlay-chip span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.overlay-swatch {
+  flex: none;
+  width: 18px;
+  height: 10px;
+}
+
+.overlay-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.86rem;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.overlay-toggle input {
+  margin: 0;
+  accent-color: var(--ink);
+}
+
 /* Touch screens: 44px targets. */
 @media (pointer: coarse) {
+  .overlay-toggle {
+    min-height: 44px;
+  }
+
+  .overlay-toggle input {
+    width: 20px;
+    height: 20px;
+  }
+
+  .overlay-clear {
+    min-height: 44px;
+    padding: 0 8px;
+  }
+
   .chip span {
     display: flex;
     align-items: center;

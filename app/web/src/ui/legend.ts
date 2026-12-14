@@ -5,6 +5,7 @@ import { LOW_PARCEL_THRESHOLD } from "../measures/model";
 import type { Scale } from "../scales";
 import type { AreaState } from "../map/view";
 import { STATUS_COLORS, dotsImage, hatchImage, patternBackground } from "../map/style";
+import { overlaySwatchBackground } from "../overlays";
 import type { Geography } from "../types";
 import { compact, el } from "./dom";
 import { STATUS_TEXT } from "./format";
@@ -56,6 +57,7 @@ export function renderLegend(
   states: Map<string, AreaState>,
   dataset: "results" | "turnout" | "property" | "census" = "results",
   base?: string, // property: what the hatch threshold counts, when not parcels
+  overlays: readonly { geography: Geography; label: string }[] = [], // outlines drawn over the map
 ): void {
   const counts = new Map<number, number>();
   let low = 0;
@@ -80,5 +82,11 @@ export function renderLegend(
     el("div", { class: "legend-head" }, el("h2", { class: "legend-title" }, scale.title), el("span", { class: "legend-unit" }, AREA_NOUN[geography])),
     el("ul", { class: "legend-bins" }, ...bins.map((b) => row(b.color, b.label, counts.get(b.i) ?? 0, max))),
     el("ul", { class: "legend-states" }, ...states_),
+    ...(overlays.length > 0
+      ? [
+          el("p", { class: "legend-subhead" }, "Overlay boundaries"),
+          el("ul", { class: "legend-overlays" }, ...overlays.map((o) => row(overlaySwatchBackground(o.geography), o.label, null, max, "outlined"))),
+        ]
+      : []),
   );
 }

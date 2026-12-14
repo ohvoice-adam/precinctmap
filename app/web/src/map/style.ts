@@ -65,6 +65,23 @@ export const LINE_WIDTH: ExpressionSpecification = [
   0.6,
 ];
 
+/** Hover and selection outline, drawn above any overlay lines so the area you point at stays clear. */
+export const HIGHLIGHT_LINE_WIDTH: ExpressionSpecification = [
+  "case",
+  ["boolean", ["feature-state", "selected"], false],
+  2.5,
+  ["boolean", ["feature-state", "hover"], false],
+  1.8,
+  0,
+];
+
+export const HIGHLIGHT_LINE_OPACITY: ExpressionSpecification = [
+  "case",
+  ["any", ["boolean", ["feature-state", "hover"], false], ["boolean", ["feature-state", "selected"], false]],
+  1,
+  0,
+];
+
 export interface PatternImage {
   width: number;
   height: number;

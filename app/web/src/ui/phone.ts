@@ -30,3 +30,14 @@ export function touchTracker(target: HTMLElement): () => boolean {
   target.addEventListener("pointermove", track);
   return () => touch;
 }
+
+/** The sheet floats over the map's left edge above phone width: call `setInset` with how far the
+ * county must stay clear of it (0 on a phone), now and whenever the layout changes. */
+export function keepClearOfSheet(sheet: HTMLElement, mapEl: HTMLElement, setInset: (px: number) => void): void {
+  const floating = window.matchMedia(FLOATING_SHEET_QUERY);
+  const inset = (): void => {
+    setInset(floating.matches ? sheet.getBoundingClientRect().right - mapEl.getBoundingClientRect().left : 0);
+  };
+  floating.addEventListener("change", inset);
+  inset();
+}

@@ -2,7 +2,7 @@
 // count, i.e. not over/under votes). Margins and leaders compare the contest-wide top two.
 
 import type { Metric, Selection } from "./state";
-import { TURNOUT_METRICS } from "./state";
+import { TURNOUT_METRICS, issueLabel } from "./state";
 import type { FeatureResult, Results } from "./types";
 
 /** Areas with fewer valid votes than this are hatched, and the count shows in the tooltip. */
@@ -163,4 +163,15 @@ export interface DeltaView {
   other: Results;
   names: [string, string];
   parts: Map<string, DeltaPart>;
+}
+
+/** The values the map paints, per area: one contest's metric, or (with `other`) the difference
+ * between two issues' yes shares. */
+export function viewValues(
+  ids: string[], ctx: MetricContext, results: Results, other: Results | null, sel: Selection,
+): { values: Map<string, AreaValue>; delta: DeltaView | null } {
+  if (!other) return { values: new Map(ids.map((id) => [id, areaValue(ctx, results.features[id])])), delta: null };
+  const names: [string, string] = [issueLabel(results.contest), issueLabel(other.contest)];
+  const d = deltaValues(ids, results, other, sel);
+  return { values: d.values, delta: { other, names, parts: d.parts } };
 }
