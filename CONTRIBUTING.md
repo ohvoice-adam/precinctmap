@@ -6,7 +6,7 @@ The app is a thin layer over a library. All data logic (ingest, boundaries, aggr
 
 ## Set up
 
-You need Linux or macOS (WSL2 works), [uv](https://docs.astral.sh/uv/), Node 22 or newer, and optionally Docker.
+You need Linux, macOS or Windows (x64 and ARM64, native), [uv](https://docs.astral.sh/uv/), Node 22 or newer, and optionally Docker. On Windows ARM64, `scripts\windows\setup.ps1` pins uv's x86_64 Python 3.12 in `.python-version` (gitignored), because `pyogrio` and `shapely` publish `win_amd64` wheels only; they run under Windows 11's Prism emulation, while Node and pnpm run natively. WSL2 also works: keep the clone in the WSL2 filesystem (`~/precinctmap`, not `/mnt/c`). Native Windows setup, including enabling corepack from an elevated terminal, is in `project-docs/windows-deploy.md`. Git for Windows is fine: `.gitattributes` forces LF line endings.
 
 ```bash
 uv sync                          # Python 3.12 and dependencies into .venv
@@ -29,8 +29,10 @@ DuckDB allows one writer. While the API is running, command-line tools that open
 ## Run the checks
 
 ```bash
-scripts/check.sh
+scripts/check.sh      # Linux, macOS, WSL2
 ```
+
+On native Windows (x64 or ARM64) use PowerShell 7: `pwsh -File scripts\check.ps1`. On ARM64 run `scripts\windows\setup.ps1` first (or `uv python pin cpython-3.12-windows-x86_64-none`) so uv uses the x64 Python. CI runs the gate on Ubuntu, Windows x64 and Windows ARM64.
 
 This is the same gate CI runs on every pull request: ruff (lint and format), a file and function size check, mypy, pytest (BigQuery tests skipped), then tsc, eslint, vitest and the web build. Run it before you push. Quality gates to keep in mind:
 

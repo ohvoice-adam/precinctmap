@@ -177,7 +177,8 @@ def _write(
     shutil.copy2(source, source_copy)
     for name, df in frames.items():
         con.register("_stage", df)
-        con.execute(f"COPY (SELECT * FROM _stage) TO '{directory / name}.parquet' (FORMAT parquet)")
+        target = (directory / f"{name}.parquet").as_posix().replace("'", "''")
+        con.execute(f"COPY (SELECT * FROM _stage) TO '{target}' (FORMAT parquet)")
         con.unregister("_stage")
     manifest = {
         "staging_id": report["staging_id"],
@@ -194,6 +195,8 @@ def _write(
         "committed_at": None,
         "reprocess": report["reprocessing"] is not None,
     }
-    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    (directory / "report.json").write_text(json.dumps(report, indent=2, default=str))
-    (directory / "report.txt").write_text(render(report))
+    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (directory / "report.json").write_text(
+        json.dumps(report, indent=2, default=str), encoding="utf-8"
+    )
+    (directory / "report.txt").write_text(render(report), encoding="utf-8")

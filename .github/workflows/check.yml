@@ -1,7 +1,10 @@
 name: Check
 
-# Runs the same gate as local development (scripts/check.sh): ruff, file/function size, mypy,
-# pytest (BigQuery tests skipped), then tsc, eslint, vitest and the web build.
+# Runs the same gate as local development: ruff, file/function size, mypy, pytest (BigQuery
+# tests skipped), then tsc, eslint, vitest and the web build. Ubuntu runs scripts/check.sh;
+# Windows x64 (windows-latest) and Windows ARM64 (windows-11-arm) run scripts/check.ps1, so
+# both native Windows paths are verified on every change. On ARM64 Python is the x86_64 build
+# pinned in .python-version and run under Prism emulation, as scripts/windows/setup.ps1 does.
 
 on:
   pull_request:
@@ -39,3 +42,41 @@ jobs:
 
       - name: Check
         run: scripts/check.sh
+
+  check-windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+    steps:
+      # Same pinned actions as the Linux job.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
+        with:
+          version: "0.13.3"
+          enable-cache: true
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Enable corepack
+        run: corepack enable
+
+      # pyogrio and shapely ship win_amd64 wheels only, so ARM64 runs x86_64 Python under
+      # Prism emulation. This is the same .python-version pin that setup.ps1 writes.
+      - name: Pin x64 Python 3.12 on Windows ARM64 (Prism)
+        if: matrix.os == 'windows-11-arm'
+        run: uv python pin cpython-3.12-windows-x86_64-none
+
+      - name: Install Python 3.12 and dependencies
+        run: uv sync --frozen
+
+      - name: Check
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check.ps1

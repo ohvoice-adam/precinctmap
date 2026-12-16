@@ -155,7 +155,8 @@ def _write(
     }
     for name, df in frames.items():
         con.register("_stage", df)
-        con.execute(f"COPY (SELECT * FROM _stage) TO '{directory / name}.parquet' (FORMAT parquet)")
+        target = (directory / f"{name}.parquet").as_posix().replace("'", "''")
+        con.execute(f"COPY (SELECT * FROM _stage) TO '{target}' (FORMAT parquet)")
         con.unregister("_stage")
     manifest = {
         "staging_id": report["staging_id"],
@@ -170,9 +171,11 @@ def _write(
         "reprocess": report.get("reprocess", False),
         "committed_at": None,
     }
-    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2))
-    (directory / "report.json").write_text(json.dumps(report, indent=2, default=str))
-    (directory / "report.txt").write_text(render(report))
+    (directory / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+    (directory / "report.json").write_text(
+        json.dumps(report, indent=2, default=str), encoding="utf-8"
+    )
+    (directory / "report.txt").write_text(render(report), encoding="utf-8")
 
 
 def commit_parcels(
@@ -181,7 +184,7 @@ def commit_parcels(
     directory = staging_dir(settings, staging_id)
     if not (directory / "manifest.json").exists():
         raise StagingError(f"no parcel staging batch {staging_id}")
-    m = json.loads((directory / "manifest.json").read_text())
+    m = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     if m["status"] == "committed":
         return _recommit(con, staging_id, m)
     if m["status"] != "ready":
@@ -202,7 +205,7 @@ def commit_parcels(
     _commit(con, directory, m, raw, old[0] if old else None)
     stats = materialize_stats(con, m["sha256"])
     m["status"] = "committed"
-    (directory / "manifest.json").write_text(json.dumps(m, indent=2))
+    (directory / "manifest.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
     replaced = (
         ""
         if old is None
@@ -264,9 +267,8 @@ def _commit(
             ],
         )
         for t in TABLES:
-            con.execute(
-                f"INSERT INTO {t} BY NAME SELECT * FROM read_parquet('{directory / t}.parquet')"
-            )
+            src = (directory / f"{t}.parquet").as_posix().replace("'", "''")
+            con.execute(f"INSERT INTO {t} BY NAME SELECT * FROM read_parquet('{src}')")
             got = con.execute(
                 f"SELECT count(*) FROM {t} WHERE file_id = ?", [m["sha256"]]
             ).fetchone()

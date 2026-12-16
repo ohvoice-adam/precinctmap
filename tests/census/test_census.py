@@ -43,23 +43,27 @@ def test_fetch_keeps_only_the_county(fetched, settings):
     by_table = {f.table: f for f in files}
     assert by_table["B15003"].block_groups == 3 and by_table["B15003"].tracts == 0
     assert by_table["B05002"].tracts == 2 and by_table["B05002"].block_groups == 0
-    text = (release_dir(settings.data_dir, YEAR) / "acsdt5y2024-b15003.dat").read_text()
+    text = (release_dir(settings.data_dir, YEAR) / "acsdt5y2024-b15003.dat").read_text(
+        encoding="utf-8"
+    )
     assert "390410001001" not in text and "0100000US" not in text  # other county, nation dropped
     assert text.startswith("GEO_ID|B15003_E001|B15003_M001")
 
 
 def test_reader_rejects_unknown_layouts(tmp_path):
     bad = tmp_path / "x.dat"
-    bad.write_text("GEO_ID|B15003_E001|B99999_M001\n1500000US390490001001|1|2\n")
+    bad.write_text("GEO_ID|B15003_E001|B99999_M001\n1500000US390490001001|1|2\n", encoding="utf-8")
     with pytest.raises(UnknownLayoutError):
         read_table(bad, "B15003")
     bad.write_text(
-        "GEO_ID|B15003_E001|B15003_M001\n1500000US390490001001|N|2\n0500000US39049|1|1\n"
+        "GEO_ID|B15003_E001|B15003_M001\n1500000US390490001001|N|2\n0500000US39049|1|1\n",
+        encoding="utf-8",
     )
     with pytest.raises(UnknownLayoutError, match="non-numeric"):
         read_table(bad, "B15003")
     bad.write_text(
-        "GEO_ID|B15003_E001|B15003_M001\n1500000US390490001001|5|-222222222\n0500000US39049|5|1\n"
+        "GEO_ID|B15003_E001|B15003_M001\n1500000US390490001001|5|-222222222\n0500000US39049|5|1\n",
+        encoding="utf-8",
     )
     with pytest.raises(UnknownLayoutError, match="MOE code"):
         read_table(bad, "B15003")
@@ -142,7 +146,13 @@ def test_commit_is_idempotent_and_replaces_changed_files(fetched, review, settin
     assert commit_release(con, review, cfg.county) == "replaced"
     assert con.execute("SELECT count(*) FROM census_stats").fetchone()[0] == n
     path = release_dir(settings.data_dir, YEAR) / "acsdt5y2024-b01003.dat"
-    path.write_text(path.read_text().replace(f"1500000US{BG_A}|200|20", f"1500000US{BG_A}|210|20"))
+    path.write_text(
+        path.read_text(encoding="utf-8").replace(
+            f"1500000US{BG_A}|200|20", f"1500000US{BG_A}|210|20"
+        ),
+        encoding="utf-8",
+        newline="\n",
+    )
     again = review_release(con, cfg, settings.data_dir, YEAR, AS_OF)
     assert commit_release(con, again, cfg.county) == "replaced"
     issues = [r[0] for r in con.execute("SELECT issue FROM census_log").fetchall()]

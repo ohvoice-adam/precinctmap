@@ -180,6 +180,22 @@ Loading a release replaces everything. If you uploaded elections through this se
    docker compose run --rm precinctmap precinctmap ingest --commit <staging_id>
    ```
 
+### Windows
+
+Native Windows (x64 and ARM64, no Docker) and Docker Desktop + WSL2 are both supported; full steps, firewall and HTTPS setup, and troubleshooting are in `project-docs/windows-deploy.md`.
+
+Native Windows, x64 or ARM64 (PowerShell 7, with uv, Node 22, corepack and NSSM installed). On ARM64, `setup.ps1` pins uv's x86_64 Python 3.12 in `.python-version` so the official `win_amd64` wheels of `pyogrio` and `shapely` run under Windows 11's Prism emulation; Node and pnpm run natively:
+
+```powershell
+pwsh -File scripts\windows\setup.ps1                                  # .env, dependencies, DuckDB extension, web build
+uv run --no-project python scripts/update_data.py                     # install or update from a data release (elevated if service is installed)
+pwsh -File scripts\windows\install-service.ps1 -Start                # Windows Service (elevated)
+```
+
+Anywhere you prefer Docker (x64 or ARM64): clone inside WSL2 (`~/precinctmap`, never `/mnt/c`) and use the Linux commands above (`scripts/update-data.sh`, `docker compose up --build -d`) with Docker Desktop's WSL integration on.
+
+On Windows the one-writer rule is enforced by file locks, so stop the service (`Stop-Service PrecinctMap`) before running command-line tools against the store.
+
 ### Property data
 
 Load a new voter-file extract and parcel file with the app stopped:
@@ -229,8 +245,10 @@ Export only from a stopped app. A store copied while the app runs can be missing
 ### Checks
 
 ```bash
-scripts/check.sh   # lint, type checks, Python and web tests, production build
+scripts/check.sh   # lint, type checks, Python and web tests, production build (Linux, macOS, WSL2)
 ```
+
+On Windows, `scripts\check.ps1` runs the same gate. CI runs it on Ubuntu, Windows x64 and Windows ARM64.
 
 The golden tests compare the database with the Board of Elections' published county totals. They run only when a local database exists and the app is stopped.
 
@@ -299,15 +317,15 @@ app/
   api/         FastAPI: read endpoints and admin ingest endpoints
   web/         Vite + TypeScript + MapLibre client (map page and /admin)
 config/        boundaries.toml: the boundary registry, reviewed in git
-scripts/       check.sh (CI gate), update-data.sh, TIGER download, official-totals extraction
+scripts/       check.sh and check.ps1 (CI gate), update-data.sh and update_data.py (data releases), windows/ (setup and Windows Service scripts, Caddyfile), TIGER download, official-totals extraction
 tests/         fixtures/ (tiny synthetic files) and golden/ (certified county totals)
-project-docs/  method notes: census.md, palette.md, phase0-survey.md
+project-docs/  census.md, palette.md, phase0-survey.md, windows-deploy.md
 data/          gitignored: raw/, staging/, boundaries/, samples/, precinctmap.duckdb
 ```
 
 ## Development
 
-Requires Linux or macOS (WSL2 works), [uv](https://docs.astral.sh/uv/), Node 22 or newer and optionally Docker.
+Requires Linux, macOS or Windows (x64 and ARM64, native or WSL2), [uv](https://docs.astral.sh/uv/), Node 22 or newer and optionally Docker. Windows setup is in `project-docs/windows-deploy.md`.
 
 ```bash
 uv sync                                            # Python 3.12 and dependencies
@@ -317,6 +335,7 @@ cd app/web && corepack pnpm install && cd ../..    # pnpm is pinned; corepack ru
 uv run precinctmap serve --reload                  # API on 127.0.0.1:8000
 cd app/web && corepack pnpm dev                    # web on :5173, proxies /api
 scripts/check.sh                                   # ruff, mypy, pytest, tsc, eslint, vitest, build
+# Windows (PowerShell 7): pwsh -File scripts\check.ps1   # the same gate
 ```
 
 Common library commands:
@@ -359,6 +378,7 @@ The map is public. Only `/admin` and `/api/ingest/*` need a login: HTTP Basic fr
 
 - `CONTRIBUTING.md`: setup, quality gates, adding a results adapter, what must never be committed.
 - `CLAUDE.md`: the full data model, data rules, geography decisions and app behavior.
+- `project-docs/windows-deploy.md`: native Windows (x64 and ARM64) and Docker Desktop + WSL2 deployment, Windows Service, HTTPS.
 - `project-docs/census.md`: census measures and method. `project-docs/palette.md`: palettes and their validation. `project-docs/phase0-survey.md`: the original data survey.
 - `NOTES.md`: status and next steps.
 - `DATA.md` (inside each data release): every dataset's vintage, publisher, update location and terms.

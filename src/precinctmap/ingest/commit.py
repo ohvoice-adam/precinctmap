@@ -42,7 +42,7 @@ def _load_manifest(settings: Settings, staging_id: str) -> tuple[Path, dict[str,
     path = directory / "manifest.json"
     if not path.exists():
         raise StagingError(f"no staging batch {staging_id} (looked for {path})")
-    manifest: dict[str, Any] = json.loads(path.read_text())
+    manifest: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     return directory, manifest
 
 
@@ -92,7 +92,7 @@ def commit_staging(
         con.execute("ROLLBACK")
         raise
     m["status"], m["committed_at"] = "committed", datetime.now(UTC).isoformat()
-    (directory / "manifest.json").write_text(json.dumps(m, indent=2))
+    (directory / "manifest.json").write_text(json.dumps(m, indent=2), encoding="utf-8")
     return CommitResult("commit", election["election_id"], m["sha256"], detail)
 
 
@@ -122,7 +122,8 @@ def _apply(con: duckdb.DuckDBPyConnection, directory: Path, m: dict[str, Any], r
     for table in DATA_TABLES + LOG_TABLES:
         parquet = directory / f"{table}.parquet"
         if parquet.exists():
-            con.execute(f"INSERT INTO {table} BY NAME SELECT * FROM read_parquet('{parquet}')")
+            src = parquet.as_posix().replace("'", "''")
+            con.execute(f"INSERT INTO {table} BY NAME SELECT * FROM read_parquet('{src}')")
     adapter, _, version = m["adapter"].partition(" v")
     con.execute(
         "INSERT INTO source_files (file_id, election_id, filename, sha256, stored_path, adapter,"

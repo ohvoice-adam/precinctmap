@@ -1,0 +1,32 @@
+# Caddy reverse proxy for PrecinctMap on Windows (https://caddyserver.com).
+#
+# Why: the map is public, but /admin and /api/ingest/* use HTTP Basic auth, which sends the
+# password with every request. Over plain HTTP anyone on the network path can read it, so put
+# HTTPS in front before exposing the app beyond this machine. Caddy gets and renews
+# certificates itself.
+#
+# Setup:
+#   winget install CaddyServer.Caddy
+#   copy this file to C:\caddy\Caddyfile and edit the address below
+#   caddy run --config C:\caddy\Caddyfile        (or install it as a service, e.g. with NSSM)
+#
+# Keep PRECINCTMAP_HOST=127.0.0.1 in .env so the app itself is reachable only through Caddy.
+# Update the port below if you changed PRECINCTMAP_PORT from 8000.
+
+# --- Public or organization domain: Caddy fetches a Let's Encrypt certificate -------------
+# Needs DNS pointing at this server and ports 80 and 443 reachable from the internet.
+map.example.org {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:8000
+}
+
+# --- Private LAN or VPN, no public DNS: Caddy's own certificate authority -----------------
+# Browsers will warn until each device trusts Caddy's root certificate
+# (run `caddy trust` on this machine; export the root certificate for others).
+# Comment out the block above and uncomment this one to use it.
+#
+# :443 {
+# 	tls internal
+# 	encode zstd gzip
+# 	reverse_proxy 127.0.0.1:8000
+# }

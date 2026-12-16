@@ -1,6 +1,7 @@
 """An unusable data folder fails with a clear message (library) and a 503 (API, health)."""
 
 import os
+import sys
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +10,11 @@ from app.api.main import create_app
 from precinctmap.config import Settings
 from precinctmap.io.db import StoreUnavailableError, close_all, get_connection
 
-pytestmark = pytest.mark.skipif(os.getuid() == 0, reason="root can write anywhere")
+_IS_ROOT = hasattr(os, "getuid") and os.getuid() == 0
+needs_chmod = pytest.mark.skipif(
+    sys.platform == "win32" or _IS_ROOT,
+    reason="needs POSIX permission bits, and root can write anywhere",
+)
 
 
 @pytest.fixture
@@ -22,12 +27,14 @@ def locked_dir(tmp_path):
     close_all()
 
 
+@needs_chmod
 def test_unwritable_folder_names_the_fix(locked_dir):
     with pytest.raises(StoreUnavailableError, match="must exist and be writable") as exc:
         get_connection(locked_dir / "store.duckdb")
     assert "PRECINCTMAP_UID" in str(exc.value) and str(locked_dir) in str(exc.value)
 
 
+@needs_chmod
 def test_api_and_health_report_503_with_the_reason(locked_dir):
     settings = Settings(db_path=locked_dir / "store.duckdb", data_dir=locked_dir, static_dir=None)
     client = TestClient(create_app(settings))
