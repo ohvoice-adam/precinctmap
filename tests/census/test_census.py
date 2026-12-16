@@ -21,7 +21,7 @@ AS_OF = date(2026, 10, 21)
 def fetched(registry, settings, tmp_path):
     con, cfg, _ = registry
     root = write_national_tables(tmp_path / "census")
-    files = fetch_release(settings.data_dir, YEAR, "39049", base_url=f"file://{root}")
+    files = fetch_release(settings.data_dir, YEAR, "39049", base_url=root.as_uri())
     return con, cfg, files
 
 
