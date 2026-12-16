@@ -186,13 +186,13 @@ Native Windows (Windows 10/11 or Windows Server on x64, and Windows 11 on ARM64;
 
 ```powershell
 git clone https://github.com/ohvoice-adam/precinctmap.git C:\precinctmap; cd C:\precinctmap
-pwsh -File scripts\windows\setup.ps1                  # .env, dependencies, DuckDB extension, web build
+powershell -File scripts\windows\setup.ps1                  # .env, dependencies, DuckDB extension, web build
 # edit .env: set PRECINCTMAP_ADMIN_PASSWORD (12+ characters)
 uv run --no-project python scripts/update_data.py     # install or update from a data release (elevated if the service is installed)
-pwsh -File scripts\windows\install-service.ps1 -Start # Windows Service (elevated)
+powershell -File scripts\windows\install-service.ps1 -Start # Windows Service (elevated)
 ```
 
-Without PowerShell 7, use `powershell -ExecutionPolicy Bypass -File ...` in place of `pwsh -File ...`. Put HTTPS in front (Caddy) before sharing the map beyond the machine.
+Put HTTPS in front (Caddy) before sharing the map beyond the machine.
 
 **Full guide: [`project-docs/windows-deploy.md`](project-docs/windows-deploy.md).** It covers prerequisites for workstations and Windows Server (no `winget`), a step-by-step first deployment, loading and updating data (`update_data.py`, rollback, building from source files), upgrading code, service management, logs and hardening (`.env` ACLs, service accounts), firewall and HTTPS with Caddy as a service, backups and disaster recovery, offline and air-gapped installs, the Docker Desktop + WSL2 alternative, and troubleshooting.
 
