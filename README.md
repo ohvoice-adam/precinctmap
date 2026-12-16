@@ -182,15 +182,19 @@ Loading a release replaces everything. If you uploaded elections through this se
 
 ### Windows
 
-Native Windows (x64 and ARM64, no Docker) and Docker Desktop + WSL2 are both supported; full steps, firewall and HTTPS setup, and troubleshooting are in `project-docs/windows-deploy.md`.
-
-Native Windows, x64 or ARM64 (PowerShell 7, with uv, Node 22, corepack and NSSM installed). On ARM64, `setup.ps1` pins uv's x86_64 Python 3.12 in `.python-version` so the official `win_amd64` wheels of `pyogrio` and `shapely` run under Windows 11's Prism emulation; Node and pnpm run natively:
+Native Windows (Windows 10/11 or Windows Server on x64, and Windows 11 on ARM64; no Docker) and Docker Desktop + WSL2 are both supported. Quick start for native, with uv, Node 22 LTS and NSSM installed (clone to a short, non-synced path such as `C:\precinctmap`, not OneDrive). On ARM64, `setup.ps1` pins uv's x86_64 Python 3.12 in `.python-version` so the official `win_amd64` wheels of `pyogrio` and `shapely` run under Windows 11's Prism emulation; Node and pnpm run natively:
 
 ```powershell
-pwsh -File scripts\windows\setup.ps1                                  # .env, dependencies, DuckDB extension, web build
-uv run --no-project python scripts/update_data.py                     # install or update from a data release (elevated if service is installed)
-pwsh -File scripts\windows\install-service.ps1 -Start                # Windows Service (elevated)
+git clone https://github.com/ohvoice-adam/precinctmap.git C:\precinctmap; cd C:\precinctmap
+pwsh -File scripts\windows\setup.ps1                  # .env, dependencies, DuckDB extension, web build
+# edit .env: set PRECINCTMAP_ADMIN_PASSWORD (12+ characters)
+uv run --no-project python scripts/update_data.py     # install or update from a data release (elevated if the service is installed)
+pwsh -File scripts\windows\install-service.ps1 -Start # Windows Service (elevated)
 ```
+
+Without PowerShell 7, use `powershell -ExecutionPolicy Bypass -File ...` in place of `pwsh -File ...`. Put HTTPS in front (Caddy) before sharing the map beyond the machine.
+
+**Full guide: [`project-docs/windows-deploy.md`](project-docs/windows-deploy.md).** It covers prerequisites for workstations and Windows Server (no `winget`), a step-by-step first deployment, loading and updating data (`update_data.py`, rollback, building from source files), upgrading code, service management, logs and hardening (`.env` ACLs, service accounts), firewall and HTTPS with Caddy as a service, backups and disaster recovery, offline and air-gapped installs, the Docker Desktop + WSL2 alternative, and troubleshooting.
 
 Anywhere you prefer Docker (x64 or ARM64): clone inside WSL2 (`~/precinctmap`, never `/mnt/c`) and use the Linux commands above (`scripts/update-data.sh`, `docker compose up --build -d`) with Docker Desktop's WSL integration on.
 
@@ -378,7 +382,7 @@ The map is public. Only `/admin` and `/api/ingest/*` need a login: HTTP Basic fr
 
 - `CONTRIBUTING.md`: setup, quality gates, adding a results adapter, what must never be committed.
 - `CLAUDE.md`: the full data model, data rules, geography decisions and app behavior.
-- `project-docs/windows-deploy.md`: native Windows (x64 and ARM64) and Docker Desktop + WSL2 deployment, Windows Service, HTTPS.
+- `project-docs/windows-deploy.md`: production deployment on Windows (x64, ARM64, Windows Server): service, HTTPS, data updates, backups, offline installs; Docker Desktop + WSL2 alternative.
 - `project-docs/census.md`: census measures and method. `project-docs/palette.md`: palettes and their validation. `project-docs/phase0-survey.md`: the original data survey.
 - `NOTES.md`: status and next steps.
 - `DATA.md` (inside each data release): every dataset's vintage, publisher, update location and terms.
