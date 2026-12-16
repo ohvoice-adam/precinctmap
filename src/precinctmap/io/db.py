@@ -15,6 +15,10 @@ from precinctmap.catalog.migrate import apply_migrations
 log = logging.getLogger(__name__)
 
 _CONNECTIONS: dict[str, duckdb.DuckDBPyConnection] = {}
+# DuckDB IOException wording: POSIX first, then Windows ("Access is denied", "The process cannot
+# access the file because it is being used by another process").
+_DENIED = ("permission denied", "access is denied")
+_LOCKED = ("lock", "being used by another process", "cannot access the file")
 
 
 class StoreLockedError(RuntimeError):
@@ -27,11 +31,16 @@ class StoreUnavailableError(RuntimeError):
 
 def _unwritable(path: str, exc: Exception) -> StoreUnavailableError:
     folder = Path(path).parent.resolve()
-    uid = os.getuid() if hasattr(os, "getuid") else "?"
+    head = f"cannot open the data store {path}: {exc}. The folder {folder} must exist and be"
+    if not hasattr(os, "getuid"):  # Windows: no uids; access is by folder permissions
+        return StoreUnavailableError(
+            f"{head} writable by the Windows account the app runs as. Check the folder's"
+            " Security permissions (or the service account, if it runs as a service) and that"
+            " no antivirus or sync client is holding the file."
+        )
     return StoreUnavailableError(
-        f"cannot open the data store {path}: {exc}. The folder {folder} must exist and be"
-        f" writable by the user the app runs as (uid {uid}). With Docker, create ./data"
-        " yourself before the first start (a fresh clone includes it), or set"
+        f"{head} writable by the user the app runs as (uid {os.getuid()}). With Docker, create"
+        " ./data yourself before the first start (a fresh clone includes it), or set"
         " PRECINCTMAP_UID / PRECINCTMAP_GID in .env to the folder's owner (`id -u`, `id -g`)."
     )
 
@@ -65,9 +74,10 @@ def get_connection(db_path: Path | str) -> duckdb.DuckDBPyConnection:
     except PermissionError as exc:
         raise _unwritable(key, exc) from exc
     except duckdb.IOException as exc:
-        if "permission denied" in str(exc).lower():
+        msg = str(exc).lower()
+        if any(s in msg for s in _DENIED):
             raise _unwritable(key, exc) from exc
-        if "lock" not in str(exc).lower():
+        if not any(s in msg for s in _LOCKED):
             raise
         raise StoreLockedError(
             f"{key} is open in another process (is the API running?). Stop it, or use the"

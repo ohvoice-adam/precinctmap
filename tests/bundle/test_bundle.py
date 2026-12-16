@@ -44,7 +44,7 @@ def test_round_trip_into_an_empty_store_rebuilds_and_reconciles(exported, tmp_pa
 
 def test_notes_and_manifest_describe_vintage_and_where_to_update(exported):
     archive, _, _ = exported
-    notes = (archive.parent / "DATA.md").read_text()
+    notes = (archive.parent / "DATA.md").read_text(encoding="utf-8")
     assert "**Get updates:** https://www2.census.gov/programs-surveys/acs/summary_file/" in notes
     assert "November 4, 2025 general (certified)" in notes
     with tarfile.open(archive) as tar:
@@ -53,7 +53,7 @@ def test_notes_and_manifest_describe_vintage_and_where_to_update(exported):
     assert manifest["tables"]["precinct_results"]["rows"] > 0
     assert (
         (archive.parent / "precinctmap-data.tar.gz.sha256")
-        .read_text()
+        .read_text(encoding="utf-8")
         .endswith("precinctmap-data.tar.gz\n")
     )
 

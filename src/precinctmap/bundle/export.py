@@ -14,7 +14,7 @@ import json
 import shutil
 import tarfile
 from datetime import UTC, datetime
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Any
 
 import duckdb
@@ -89,8 +89,11 @@ def _copy_sources(
 
 def _stored(path: Path, settings: Settings) -> Path:
     """A stored copy as recorded, or by name under this data folder: files ingested through the
-    admin page record the container's path (/app/data/raw/...)."""
-    return path if path.exists() else settings.data_dir / "raw" / path.name
+    admin page record the container's path (/app/data/raw/...), and a store built on Windows
+    records `C:\\...\\raw\\file.xlsx`, whose name POSIX `Path` can't split."""
+    if path.exists():
+        return path
+    return settings.data_dir / "raw" / PureWindowsPath(str(path)).name
 
 
 def _copy(src: Path, root: Path, rel: str, kind: str) -> dict[str, Any]:
@@ -124,12 +127,16 @@ def export_bundle(con: duckdb.DuckDBPyConnection, settings: Settings, out_dir: P
         "sources": sources,
         "datasets": [{"key": d.key, "title": d.title, "vintage": lines[d.key]} for d in DATASETS],
     }
-    (staging / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
-    (staging / "DATA.md").write_text(render_notes(manifest, lines))
+    (staging / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
+    (staging / "DATA.md").write_text(render_notes(manifest, lines), encoding="utf-8", newline="\n")
     archive = out_dir / ARCHIVE
     with tarfile.open(archive, "w:gz") as tar:
         tar.add(staging, arcname=FORMAT)
-    (out_dir / f"{ARCHIVE}.sha256").write_text(f"{sha256(archive)}  {ARCHIVE}\n")
+    (out_dir / f"{ARCHIVE}.sha256").write_text(
+        f"{sha256(archive)}  {ARCHIVE}\n", encoding="utf-8", newline="\n"
+    )
     shutil.copy2(staging / "DATA.md", out_dir / "DATA.md")
     shutil.rmtree(staging)
     return archive

@@ -41,7 +41,7 @@ def _extract(archive: Path, work: Path) -> Path:
 
 
 def _check(con: duckdb.DuckDBPyConnection, root: Path) -> dict[str, Any]:
-    m: dict[str, Any] = json.loads((root / "manifest.json").read_text())
+    m: dict[str, Any] = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
     if m.get("format") != FORMAT or m.get("format_version") != FORMAT_VERSION:
         raise BundleError(
             f"not a {FORMAT} v{FORMAT_VERSION} bundle: {m.get('format')} v{m.get('format_version')}"

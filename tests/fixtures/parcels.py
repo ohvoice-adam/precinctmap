@@ -157,5 +157,5 @@ def write_voter_file(path: Path) -> Path:
                 ]
             )
         )
-    path.write_text("\r\n".join(lines) + "\r\n")
+    path.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
     return path

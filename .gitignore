@@ -13,6 +13,8 @@ data/*
 
 # Python
 .venv/
+# Local per-machine uv pin (e.g. cpython-3.12-windows-x86_64-none on Windows ARM64); don't commit
+.python-version
 __pycache__/
 *.py[cod]
 .mypy_cache/

@@ -9,6 +9,7 @@ import shutil
 import uuid
 from dataclasses import asdict
 from datetime import date
+from pathlib import PureWindowsPath
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, File, Form, UploadFile
@@ -27,6 +28,19 @@ router = APIRouter(prefix="/api/ingest", tags=["admin"], dependencies=[Depends(r
 
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+_RESERVED = re.compile(r"(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])", re.IGNORECASE)
+
+
+def safe_filename(raw: str | None) -> str:
+    """An upload's name made safe to save on any filesystem, NTFS included.
+
+    Keeps `[A-Za-z0-9._-]`, drops directories, trailing dots and spaces, and prefixes Windows
+    device names (CON, NUL, COM1, LPT1...) matched on the stem, which NTFS refuses to create.
+    """
+    name = _SAFE.sub("_", PureWindowsPath(raw or "").name).strip("._ ") or "upload.xlsx"
+    if _RESERVED.fullmatch(name.split(".", 1)[0]):
+        name = f"upload_{name}"
+    return name
 
 
 def _staged(report: dict[str, Any]) -> dict[str, Any]:
@@ -49,7 +63,7 @@ def upload(
     reprocess: Annotated[bool, Form()] = False,
 ) -> dict[str, Any]:
     """Save the upload and stage it. Nothing is committed here."""
-    name = _SAFE.sub("_", file.filename or "upload.xlsx").strip("._") or "upload.xlsx"
+    name = safe_filename(file.filename)
     if not name.lower().endswith(".xlsx"):
         raise StagingError(f"{name}: only .xlsx results files are supported")
     folder = settings.data_dir / "uploads" / uuid.uuid4().hex
@@ -68,7 +82,7 @@ def get_report(settings: AppSettings, staging_id: str) -> dict[str, Any]:
     path = staging_dir(settings, staging_id) / "report.json"
     if not re.fullmatch(r"stg-[0-9a-f]{12}", staging_id) or not path.exists():
         raise StagingError(f"no staging batch {staging_id}")
-    return _staged(json.loads(path.read_text()))
+    return _staged(json.loads(path.read_text(encoding="utf-8")))
 
 
 @router.post("/{staging_id}/commit", response_model=Committed)

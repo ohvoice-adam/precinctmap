@@ -66,7 +66,10 @@ def fetch_table(
     out = out_dir / file_name(year, table)
     keep = tuple(f"{p}{county_fips}" for p in (BLOCK_GROUP, TRACT, COUNTY))
     tmp = out.with_suffix(".part")
-    with urllib.request.urlopen(url, timeout=120) as resp, tmp.open("w", encoding="utf-8") as f:
+    with (
+        urllib.request.urlopen(url, timeout=120) as resp,
+        tmp.open("w", encoding="utf-8", newline="") as f,
+    ):
         lines = (raw.decode("utf-8") for raw in resp)
         header = next(lines, "")
         _check_header(header, table, url)

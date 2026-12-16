@@ -2,8 +2,10 @@
 
 import logging
 import sys
+from pathlib import Path
 
 import typer
+from dotenv import load_dotenv
 
 from precinctmap import __version__
 from precinctmap.bundle.export import BundleError
@@ -35,6 +37,9 @@ app.command()(serve)
 
 @app.callback()
 def _root(verbose: bool = typer.Option(False, "--verbose", "-v", help="Debug logging.")) -> None:
+    env_file = Path(".env")
+    if env_file.exists():
+        load_dotenv(env_file, override=False)
     logging.basicConfig(
         level=logging.DEBUG if verbose else logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",

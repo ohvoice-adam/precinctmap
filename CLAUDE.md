@@ -20,6 +20,7 @@ If the project is renamed, follow a checklist: the package, CLI, `PRECINCTMAP_*`
 - Python 3.12 via **uv** (`uv sync`, `uv run ...`). No pip, no conda.
 - Node 22 LTS with **pnpm** for the web client (Docker uses `node:22`; the dev box has Node 24, which also works). pnpm is pinned in `package.json` and run through corepack. pnpm's minimum-release-age policy is on: pin web dependencies to releases at least two weeks old rather than relaxing it.
 - Docker and Docker Compose are available. Production target is a Docker Compose stack on a self-hosted server reached over a private network, so no public exposure by default.
+- **Windows deployment** (`project-docs/windows-deploy.md`): native Windows (x64 and ARM64) is supported without Docker (`scripts/windows/setup.ps1`, NSSM service via `scripts/windows/install-service.ps1`, `PRECINCTMAP_STATIC_DIR=app/web/dist`, `PRECINCTMAP_DUCKDB_EXT_DIR=data/duckdb_ext`). `pyogrio`/`shapely` ship `win_amd64` wheels only, so on Windows ARM64 `setup.ps1` pins uv's x86_64 Python (`cpython-3.12-windows-x86_64-none`) in the gitignored `.python-version`, run under Windows 11 Prism emulation; `scripts/check.ps1` and `scripts/update_data.py` set `UV_PYTHON` to the same when neither `.python-version` nor `UV_PYTHON` exists. Node 22 and pnpm run natively on ARM64. Docker Desktop + WSL2 (clone in the WSL2 filesystem, never `/mnt/c`) remains an alternative on either architecture. `.gitattributes` forces LF; CI runs on `ubuntu-latest` (`scripts/check.sh`) and runs `scripts/check.ps1` on `windows-latest` (x64) and `windows-11-arm` (ARM64) as a matrix in job `check-windows`. Keep scripts and paths portable (`pathlib`, no shell-only assumptions in Python); DuckDB's one-writer rule shows up on Windows as file-lock errors.
 - Google Cloud auth uses Application Default Credentials. Never write keys or tokens into the repo.
 
 ## Stack
@@ -37,6 +38,7 @@ If the project is renamed, follow a checklist: the package, CLI, `PRECINCTMAP_*`
 ```bash
 uv sync
 scripts/check.sh                 # CI gate: ruff, mypy, pytest, tsc, eslint, vitest, build
+pwsh -File scripts/check.ps1     # the same gate on native Windows x64 and ARM64 (CI runs it on windows-latest and windows-11-arm)
 uv run pytest                    # all Python tests
 uv run pytest -m "not bq"        # skip BigQuery tests
 uv run ruff check . && uv run ruff format . && uv run mypy src app/api
@@ -63,6 +65,7 @@ uv run precinctmap bundle export --out dist      # data release: every table as 
 uv run precinctmap bundle load <archive>          # into an empty store: sha256-checked, geo_* rebuilt and re-reconciled
 uv run precinctmap bundle info <archive>
 scripts/update-data.sh [--tag T|--file F] [--dry-run] [--yes]   # install/update an instance from a release: verify, back up, load, restore on failure
+uv run --no-project python scripts/update_data.py [--mode auto|docker|native] [--tag T|--file F] [--repo R] [--dry-run] [--yes] [--service NAME|--no-service] [--skip-web-build]   # cross-platform updater (native Windows: NSSM service `PrecinctMap`)
 uv run precinctmap serve --reload              # API on PRECINCTMAP_HOST:PRECINCTMAP_PORT (from .env; default 127.0.0.1:8000)
 cd app/web && corepack pnpm dev                # web on :5173, proxies /api (pnpm pinned via packageManager)
 docker compose up --build                      # full stack
