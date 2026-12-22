@@ -19,8 +19,9 @@ window.addEventListener("unhandledrejection", (event) => {
 
 function mount(root: HTMLElement): void {
   // The sheet floats over the map's left edge (desktop) or sits under the map (phones).
-  const sidebar = el("aside", { class: "sidebar sheet", "aria-label": "Choose what to map" },
-    createHeader("Election, property and census map"));
+  const header = createHeader("Election, property and census map");
+  header.append(el("a", { class: "header-link", href: "/dossier.html" }, "District dossier"));
+  const sidebar = el("aside", { class: "sidebar sheet", "aria-label": "Choose what to map" }, header);
   const mapEl = el("div", { id: "map", role: "region", "aria-label": "Results map" });
   const bar = el("div", { class: "stage-bar" });
   const body = el("div", { class: "stage-body" }, el("div", { class: "map-pane" }, mapEl));

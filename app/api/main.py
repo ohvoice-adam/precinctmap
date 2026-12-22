@@ -1,6 +1,7 @@
 """FastAPI app: read endpoints, admin ingest, and (in Docker) the built web client."""
 
 import logging
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.gzip import GZipMiddleware
@@ -8,7 +9,14 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from app.api import routes_admin, routes_census, routes_property, routes_read, routes_turnout
+from app.api import (
+    routes_admin,
+    routes_census,
+    routes_dossier,
+    routes_property,
+    routes_read,
+    routes_turnout,
+)
 from app.api.auth import require_admin
 from precinctmap import __version__
 from precinctmap.aggregate.reconcile import ReconciliationError
@@ -34,6 +42,29 @@ def _error(status: int) -> object:
         return JSONResponse({"detail": str(exc)}, status_code=status)
 
     return handler
+
+
+def _mount_static(api: FastAPI, static_dir: Path) -> None:
+    admin_page = static_dir / "admin.html"
+    dossier_page = static_dir / "dossier.html"
+
+    # Registered before the static mount, so /admin.html never bypasses the login.
+    @api.get("/admin", include_in_schema=False, dependencies=[Depends(require_admin)])
+    @api.get("/admin.html", include_in_schema=False, dependencies=[Depends(require_admin)])
+    def admin() -> FileResponse:
+        return FileResponse(admin_page, headers={"Cache-Control": "no-store"})
+
+    @api.get("/dossier", include_in_schema=False)
+    def dossier() -> FileResponse:
+        return FileResponse(dossier_page)
+
+    if static_dir.is_dir():
+        api.mount("/", StaticFiles(directory=static_dir, html=True), name="web")
+    else:
+        log.error(
+            "PRECINCTMAP_STATIC_DIR=%s is not a directory; web client not served",
+            static_dir,
+        )
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -64,27 +95,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         get_connection(settings.db_path)
         return Health(status="ok", version=__version__)
 
-    api.include_router(routes_read.router)
-    api.include_router(routes_property.router)
-    api.include_router(routes_census.router)
-    api.include_router(routes_turnout.router)
-    api.include_router(routes_admin.router)
+    for router in (
+        routes_read.router,
+        routes_property.router,
+        routes_census.router,
+        routes_turnout.router,
+        routes_dossier.router,
+        routes_admin.router,
+    ):
+        api.include_router(router)
     if settings.static_dir is not None:
-        admin_page = settings.static_dir / "admin.html"
-
-        # Registered before the static mount, so /admin.html never bypasses the login.
-        @api.get("/admin", include_in_schema=False, dependencies=[Depends(require_admin)])
-        @api.get("/admin.html", include_in_schema=False, dependencies=[Depends(require_admin)])
-        def admin() -> FileResponse:
-            return FileResponse(admin_page, headers={"Cache-Control": "no-store"})
-
-        if settings.static_dir.is_dir():
-            api.mount("/", StaticFiles(directory=settings.static_dir, html=True), name="web")
-        else:
-            log.error(
-                "PRECINCTMAP_STATIC_DIR=%s is not a directory; web client not served",
-                settings.static_dir,
-            )
+        _mount_static(api, settings.static_dir)
     return api
 
 

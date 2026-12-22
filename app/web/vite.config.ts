@@ -20,7 +20,7 @@ export default defineConfig(({ mode }) => {
       sourcemap: true,
       chunkSizeWarningLimit: 1200,
       // Two pages: the public map and the admin upload page (served behind the admin login).
-      rolldownOptions: { input: { main: "index.html", admin: "admin.html" } },
+      rolldownOptions: { input: { main: "index.html", admin: "admin.html", dossier: "dossier.html" } },
     },
     test: { environment: "jsdom", include: ["src/**/*.test.ts"] },
   };

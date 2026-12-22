@@ -49,6 +49,9 @@ export function renderDetail(target: HTMLElement, d: Detail | TurnoutDetail, onC
     ...compact(
     close,
     el("h2", {}, d.name),
+    d.geography === "council_district"
+      ? el("p", { class: "small" }, el("a", { href: `/dossier.html?district=${encodeURIComponent(d.feature_id)}` }, `Open ${d.name} dossier →`))
+      : null,
     d.on_ballot ? choicesTable(d) : el("p", {}, "This contest was not on the ballot here."),
     d.on_ballot ? el("p", { class: "small" }, `${votes(d.valid_votes)} valid votes (over- and under-votes excluded from shares).`) : null,
     turnout === null || turnout === undefined ? null : el("p", { class: "small" }, `Turnout ${percent(turnout)} (${votes(d.turnout?.ballots_cast ?? 0)} of ${votes(d.turnout?.registered ?? 0)} registered).`),

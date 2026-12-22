@@ -78,6 +78,13 @@ a {
   font-weight: 600;
 }
 
+.header-link {
+  margin-left: auto;
+  font-size: 0.86rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
 /* --- Layout: the map fills the window, the sheet floats over its left edge ------------------ */
 .body {
   position: relative;
