@@ -19,9 +19,9 @@ from precinctmap.serve.results import NotFoundError
 
 ACS_NOTE = (
     "American Community Survey 5-year estimates: survey estimates pooled over five years, with "
-    "90% margins of error (±). Block-group estimates are split across 2020 census blocks by "
-    "population (or housing units, for households) and summed into each area, so values for "
-    "small areas are approximate."
+    "margins of error (±) at 90% confidence. Block-group estimates are split across 2020 census "
+    "blocks by population (or housing units, for households) and summed into each area, so values "
+    "for small areas are approximate."
 )
 RELIABILITY = (
     "Hatched areas have a large margin of error (coefficient of variation above 30%): read "

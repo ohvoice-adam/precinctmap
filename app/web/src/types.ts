@@ -105,6 +105,7 @@ export interface DetailChoice extends ResultChoice {
 export interface Detail {
   feature_id: string;
   name: string;
+  geography: Geography;
   on_ballot: boolean;
   valid_votes: number;
   retroactive: boolean;

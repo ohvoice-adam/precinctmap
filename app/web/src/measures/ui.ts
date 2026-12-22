@@ -92,7 +92,7 @@ export function renderMeasureDetail(target: HTMLElement, d: MeasureDetail, onClo
   const census = d.dataset === "census";
   const total = d.grades.reduce((s, g) => s + g.parcels, 0);
   const footer = census
-    ? `Source: ${d.source_file}. † Large margin of error (coefficient of variation above 30%). Margins are 90%.`
+    ? `Source: ${d.source_file}. † Large margin of error (coefficient of variation above 30%). Margins of error are at 90% confidence.`
     : `Source: ${d.source_file}, as of ${d.as_of}. No owner names or addresses are stored or shown.`;
   target.replaceChildren(
     ...compact(
