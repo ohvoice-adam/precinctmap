@@ -1,14 +1,17 @@
-"""Council district dossier endpoints: catalog, full dossier, Markdown and CSV exports (public)."""
+"""Council district dossier endpoints: catalog, dossier, map, Markdown, CSV and PDF exports."""
 
 import re
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Response
+from pydantic import BaseModel
 
 from app.api.deps import Db
 from app.api.models_dossier import DistrictDossier, DossierCatalog
 from precinctmap.dossier.build import build_dossier, dossier_catalog
 from precinctmap.dossier.export import dossier_markdown, dossier_precincts_csv
+from precinctmap.dossier.map_geo import district_map_geojson
+from precinctmap.dossier.pdf import dossier_pdf
 
 router = APIRouter(prefix="/api/dossier")
 
@@ -19,6 +22,12 @@ Contests = Annotated[
     str | None,
     Query(description="comma-separated contest_ids; omit for the standard set"),
 ]
+
+
+class PdfExportRequest(BaseModel):
+    """Hand-typed notes the client keeps in the browser (`ManualNotes`), merged into the PDF."""
+
+    manual: dict[str, Any] | None = None
 
 
 def _contest_ids(contests: str | None) -> list[str] | None:
@@ -57,3 +66,27 @@ def get_dossier_markdown(db: Db, district: District, contests: Contests = None) 
 def get_dossier_csv(db: Db, district: District, contests: Contests = None) -> Response:
     text = dossier_precincts_csv(build_dossier(db, district, _contest_ids(contests)))
     return Response(text, media_type="text/csv", headers=_attachment(district, "precincts.csv"))
+
+
+@router.get("/map")
+def get_dossier_map(db: Db, district: District) -> dict[str, Any]:
+    return district_map_geojson(db, district)
+
+
+def _pdf(pdf_bytes: bytes, district: str) -> Response:
+    return Response(
+        pdf_bytes, media_type="application/pdf", headers=_attachment(district, "dossier.pdf")
+    )
+
+
+@router.get("/export.pdf")
+def get_dossier_pdf(db: Db, district: District, contests: Contests = None) -> Response:
+    return _pdf(dossier_pdf(db, district, _contest_ids(contests), None), district)
+
+
+@router.post("/export.pdf")
+def post_dossier_pdf(
+    db: Db, district: District, contests: Contests = None, body: PdfExportRequest | None = None
+) -> Response:
+    manual = body.manual if body else None
+    return _pdf(dossier_pdf(db, district, _contest_ids(contests), manual), district)

@@ -39,6 +39,7 @@ describe("renderControls", () => {
       onCopyMarkdown: vi.fn<() => void>(),
       onDownloadMarkdown: vi.fn<() => void>(),
       onDownloadJson: vi.fn<() => void>(),
+      onDownloadPdf: vi.fn<() => void>(),
       onPrint: vi.fn<() => void>(),
     };
     const root = renderControls(SAMPLE_CATALOG, SAMPLE_DOSSIER, "9", false, "/api/dossier/9.csv", callbacks);
@@ -55,14 +56,19 @@ describe("renderControls", () => {
     cleanToggle.dispatchEvent(new Event("change", { bubbles: true }));
     expect(callbacks.onToggleCleanView).toHaveBeenCalledWith(true);
 
+    findButton(root, "Download PDF").click();
     findButton(root, "Copy Markdown").click();
     findButton(root, "Download .md").click();
     findButton(root, "Download JSON").click();
-    findButton(root, "Print / Save PDF").click();
+    findButton(root, "Print").click();
+    expect(callbacks.onDownloadPdf).toHaveBeenCalledOnce();
     expect(callbacks.onCopyMarkdown).toHaveBeenCalledOnce();
     expect(callbacks.onDownloadMarkdown).toHaveBeenCalledOnce();
     expect(callbacks.onDownloadJson).toHaveBeenCalledOnce();
     expect(callbacks.onPrint).toHaveBeenCalledOnce();
+
+    const busyRoot = renderControls(SAMPLE_CATALOG, SAMPLE_DOSSIER, "9", false, "/api/dossier/9.csv", callbacks, true);
+    expect(findButton(busyRoot, "Generating PDF…").disabled).toBe(true);
 
     const issueCheckbox = root.querySelector<HTMLInputElement>('input[value="franklin-2023-11-07-general:np:issue-1"]')!;
     issueCheckbox.checked = true;
@@ -108,6 +114,13 @@ describe("renderOverview", () => {
     expect(onManualChange).toHaveBeenLastCalledWith(expect.objectContaining({
       preparedBy: "Jane Organizer", femaleShare: "51.2", repOverrides: { state_house: "HD-25 priority" },
     }));
+
+    const mapSlot = document.createElement("section");
+    mapSlot.className = "district-map-card";
+    const withMap = renderOverview(SAMPLE_DOSSIER, emptyManualNotes(), vi.fn(), mapSlot);
+    expect(mapSlot.parentElement).toBe(withMap);
+    expect(mapSlot.previousElementSibling).toBe(withMap.querySelector(".dossier-header"));
+    expect(mapSlot.nextElementSibling?.querySelector("h2.section-title")?.textContent).toBe("Background research");
   });
 });
 

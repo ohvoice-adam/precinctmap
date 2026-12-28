@@ -250,3 +250,23 @@ export function saveManualNotes(districtId: string, notes: ManualNotes): void {
     // ignore storage quota or privacy-mode failures
   }
 }
+
+export interface MapDistrictProps { feature_id: string; name: string }
+export interface MapPrecinctProps {
+  feature_id: string; name: string; ward_id: string | null; ward_name: string | null;
+  split_share: number; method: string; weight_basis: string;
+}
+export interface MapWardProps {
+  feature_id: string; name: string; precincts_in_district: number;
+  total_precincts_in_ward: number; partial_in_district: boolean;
+}
+export interface DossierMapData {
+  district_id: string;
+  district_name: string;
+  bounds: [number, number, number, number];
+  district: GeoJSON.Feature<GeoJSON.Geometry, MapDistrictProps>;
+  other_districts: GeoJSON.FeatureCollection<GeoJSON.Geometry, MapDistrictProps>;
+  precincts: GeoJSON.FeatureCollection<GeoJSON.Geometry, MapPrecinctProps>;
+  wards: GeoJSON.FeatureCollection<GeoJSON.Geometry, MapWardProps>;
+  county: GeoJSON.FeatureCollection;
+}

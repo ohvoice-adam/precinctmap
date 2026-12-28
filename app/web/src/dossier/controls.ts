@@ -15,6 +15,7 @@ export interface ControlsCallbacks {
   onCopyMarkdown: () => void;
   onDownloadMarkdown: () => void;
   onDownloadJson: () => void;
+  onDownloadPdf?: () => void;
   onPrint: () => void;
 }
 
@@ -89,6 +90,7 @@ function renderToolbarActions(
   cleanView: boolean,
   csvHref: string | null,
   callbacks: ControlsCallbacks,
+  pdfBusy: boolean,
 ): HTMLElement {
   const toggleInput = el("input", {
     type: "checkbox",
@@ -117,7 +119,15 @@ function renderToolbarActions(
     { class: "toolbar-actions" },
     ...compact(
       toggleLabel,
-      actionButton("Print / Save PDF", callbacks.onPrint, disabled, "btn-primary"),
+      actionButton(
+        pdfBusy ? "Generating PDF…" : "Download PDF",
+        () => {
+          callbacks.onDownloadPdf?.();
+        },
+        disabled || pdfBusy,
+        "btn-primary",
+      ),
+      actionButton("Print", callbacks.onPrint, disabled),
       actionButton("Copy Markdown", callbacks.onCopyMarkdown, disabled),
       actionButton("Download .md", callbacks.onDownloadMarkdown, disabled),
       csvLink,
@@ -248,6 +258,7 @@ export function renderControls(
   cleanView: boolean,
   csvHref: string | null,
   callbacks: ControlsCallbacks,
+  pdfBusy = false,
 ): HTMLElement {
   const brand = el(
     "div",
@@ -264,7 +275,7 @@ export function renderControls(
   const actionsRow = el(
     "div",
     { class: "toolbar-row" },
-    renderToolbarActions(dossier, cleanView, csvHref, callbacks),
+    renderToolbarActions(dossier, cleanView, csvHref, callbacks, pdfBusy),
   );
   const picker = dossier ? renderContestPicker(dossier, callbacks.onContestsChange) : null;
 

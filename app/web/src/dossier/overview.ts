@@ -275,7 +275,10 @@ function renderRepresentativesSection(
 }
 
 export function renderOverview(
-  dossier: DistrictDossier, manual: ManualNotes, onManualChange: (next: ManualNotes) => void,
+  dossier: DistrictDossier,
+  manual: ManualNotes,
+  onManualChange: (next: ManualNotes) => void,
+  mapSlot?: HTMLElement | null,
 ): HTMLElement {
   let current = manual;
   const update: ManualUpdater = (patch) => { current = { ...current, ...patch }; onManualChange(current); };
@@ -289,10 +292,11 @@ export function renderOverview(
     ...renderRepresentationBlock(dossier.representatives, manual, update),
     ...renderDemographicsBlock(dossier.demographics, manual, update),
   );
-  return el("div", { class: "dossier-overview", style: "display:contents" },
+  return el("div", { class: "dossier-overview", style: "display:contents" }, ...compact(
     renderHeader(dossier, manual, update),
+    mapSlot,
     background,
     renderHousingSection(dossier.housing, dossier.demographics, manual, update),
     renderRepresentativesSection(dossier.representatives, manual, updateRep),
-  );
+  ));
 }

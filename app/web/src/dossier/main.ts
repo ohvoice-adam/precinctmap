@@ -1,3 +1,4 @@
+import "maplibre-gl/dist/maplibre-gl.css";
 import "@fontsource-variable/bricolage-grotesque/opsz.css";
 import "@fontsource-variable/instrument-sans/index.css";
 import "../styles.css";
@@ -5,15 +6,17 @@ import "./dossier.css";
 
 import { el } from "../ui/dom";
 import {
-  ApiError, dossierExportUrl, fetchDossier, fetchDossierCatalog, parseDossierParams, syncDossierUrl,
+  ApiError, dossierExportUrl, downloadDossierPdf, fetchDossier, fetchDossierCatalog,
+  fetchDossierMap, parseDossierParams, syncDossierUrl,
 } from "./api";
 import { renderControls } from "./controls";
+import { renderDistrictMapCard } from "./district-map";
 import { renderElectionsSection, renderVoterInfo } from "./elections";
 import { renderDossierMarkdown } from "./export-md";
 import { downloadTextFile } from "./format";
 import { renderOverview } from "./overview";
 import { renderSubareasSection } from "./subareas";
-import type { DistrictDossier, DossierCatalog, ManualNotes } from "./types";
+import type { DistrictDossier, DossierCatalog, DossierMapData, ManualNotes } from "./types";
 import { emptyManualNotes, loadManualNotes, saveManualNotes } from "./types";
 
 window.addEventListener("unhandledrejection", (event) => {
@@ -52,6 +55,8 @@ class DossierApp {
   private contests: string[] | null = null;
   private manual: ManualNotes = emptyManualNotes();
   private cleanView = false;
+  private pdfBusy = false;
+  private mapCleanup: (() => void) | null = null;
   private seq = 0; // bumped per load, so a slow older response can't overwrite a newer one
   private controlsEl: HTMLElement | null = null;
   private toastTimer: number | undefined;
@@ -97,8 +102,14 @@ class DossierApp {
     await this.loadDossier(known ? district : first.feature_id, contests.length > 0 ? contests : null, push);
   }
 
+  private cleanupMap(): void {
+    this.mapCleanup?.();
+    this.mapCleanup = null;
+  }
+
   private async loadDossier(district: string, contests: string[] | null, push: boolean): Promise<void> {
     const seq = ++this.seq;
+    this.cleanupMap();
     if (district !== this.district) this.dossier = null;
     this.district = district;
     this.contests = contests;
@@ -107,9 +118,15 @@ class DossierApp {
     this.renderToolbar();
     this.showMessage("loading-state", "Loading district dossier…");
     try {
-      const dossier = await fetchDossier(district, contests ?? undefined);
+      const [dossier, mapData] = await Promise.all([
+        fetchDossier(district, contests ?? undefined),
+        fetchDossierMap(district).catch((err: unknown) => {
+          console.error("dossier map load failed", err);
+          return null;
+        }),
+      ]);
       if (seq !== this.seq) return;
-      this.showDossier(dossier);
+      this.showDossier(dossier, mapData);
     } catch (err) {
       if (seq !== this.seq) return;
       console.error("dossier load failed", err);
@@ -118,18 +135,22 @@ class DossierApp {
   }
 
   private showMessage(cls: string, text: string): void {
+    this.cleanupMap();
     this.doc.replaceChildren(el("div", { class: cls, role: cls === "error-state" ? "alert" : "status" }, text));
   }
 
-  private showDossier(dossier: DistrictDossier): void {
+  private showDossier(dossier: DistrictDossier, mapData: DossierMapData | null): void {
+    this.cleanupMap();
     this.dossier = dossier;
     document.title = `Columbus City Council ${dossier.district.name} dossier`;
     this.renderToolbar();
     const onManual = (next: ManualNotes): void => {
       this.onManualChange(next);
     };
+    const mapHandle = renderDistrictMapCard(dossier.district.name, mapData);
+    this.mapCleanup = mapHandle.cleanup;
     this.doc.replaceChildren(
-      renderOverview(dossier, this.manual, onManual),
+      renderOverview(dossier, this.manual, onManual, mapHandle.element),
       renderVoterInfo(dossier, this.manual, onManual),
       renderElectionsSection(dossier, this.manual, onManual),
       renderSubareasSection(dossier, this.manual, onManual),
@@ -167,13 +188,33 @@ class DossierApp {
       onDownloadJson: () => {
         this.download("json");
       },
+      onDownloadPdf: () => {
+        this.downloadPdf().catch(logLoadError);
+      },
       onPrint: () => {
         window.print();
       },
-    });
+    }, this.pdfBusy);
     if (this.controlsEl) this.controlsEl.replaceWith(next);
     else this.page.prepend(next);
     this.controlsEl = next;
+  }
+
+  private async downloadPdf(): Promise<void> {
+    if (!this.dossier || this.pdfBusy) return;
+    this.pdfBusy = true;
+    this.renderToolbar();
+    try {
+      await downloadDossierPdf(this.district, this.contests ?? undefined, this.manual);
+      this.toast("copied-toast", "Downloaded PDF");
+    } catch (err) {
+      console.error("dossier PDF download failed", err);
+      const detail = err instanceof ApiError ? err.detail : err instanceof Error ? err.message : String(err);
+      this.toast("error-state", `Couldn't generate PDF: ${detail}`);
+    } finally {
+      this.pdfBusy = false;
+      this.renderToolbar();
+    }
   }
 
   private async copyMarkdown(): Promise<void> {
