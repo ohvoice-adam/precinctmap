@@ -1,6 +1,7 @@
 // "This measure only" CSV: the rows of the table on display (one statistic per area, the same
 // values the map colors), built in the browser. The API's exports carry every choice or measure.
 
+import type { Geography } from "../types";
 import { el } from "./dom";
 import type { TableSpec } from "./table";
 
@@ -42,6 +43,16 @@ export function measureOnlyButton(current: () => TableSpec | null): HTMLButtonEl
     a.click();
     a.remove();
     setTimeout(() => { URL.revokeObjectURL(url); }, 0);
+  });
+  return button;
+}
+
+/** Button that downloads the current geography census property and election data as txt (UTF-8). */
+export function dossierButton(geography: Geography, featureId: string, dossierFunction: Function): HTMLButtonElement {
+  //dossier link/button element render and functionality 12/26 GB
+  const button = el("button", { type: "button", class: "link" }, "Download Dossier Text");
+  button.addEventListener("click", () => {
+    dossierFunction(geography,featureId)
   });
   return button;
 }
